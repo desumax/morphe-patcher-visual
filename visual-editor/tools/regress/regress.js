@@ -2338,12 +2338,15 @@ const CHECKS = [
       // Fourth phone run: a slow frame (46 to 75 ms) as the hurried slide began; the slide started late, its
       // clock ran out first, and the last 4 to 9% of the old screen went in one step (2 of 6 Back key runs).
       cases.push({ back: "system", wait: 20, to: "g_browse", hold: 30, direct: true, stall: 70 }, { back: "system", wait: 50, to: "g_app", hold: 35, direct: true, stall: 60 }, { back: "swipe", wait: 20, to: "g_browse", hold: 30, direct: true, stall: 60 });
+      // Fifth phone run: the key's Back arrived 104 ms after its start (two slow frames); the tap fell between
+      // the two and was a plain tap on the old screen: the card never opened (1 of 13 Back key runs).
+      cases.push({ back: "late", gap: 110, wait: 20, to: "g_browse", hold: 25, direct: true }, { back: "late", gap: 110, wait: 40, to: "g_app", hold: 30, direct: true }, { back: "late", gap: 60, wait: 10, to: "g_browse", hold: 120, direct: true });
       // Back while the screen is still growing out of its card, then the next card at once
       cases.push({ back: "arrow", wait: 80, to: "g_browse", early: 90 }, { back: "swipe", wait: 80, to: "g_browse", early: 90 }, { back: "key", wait: 0, to: "g_app", early: 150 });
       // a mouse (the App view in a browser): the press and the release can land on different parts of a moving menu
       cases.push({ back: "arrow", wait: 60, to: "g_browse", mouse: true }, { back: "key", wait: 0, to: "g_browse", mouse: true });
       for (const c of cases) {
-        const tag = `${c.back} back, ${c.to === "g_app" ? "same" : "other"} card after ${c.wait} ms${c.hold ? ", finger down " + c.hold + " ms" : ""}${c.early ? ", Back " + c.early + " ms into the growth" : ""}${c.mouse ? ", mouse" : ""}`;
+        const tag = `${c.back === "late" ? "Back key whose Back comes " + c.gap + " ms after its start" : c.back + " back"}, ${c.to === "g_app" ? "same" : "other"} card after ${c.wait} ms${c.hold ? ", finger down " + c.hold + " ms" : ""}${c.early ? ", Back " + c.early + " ms into the growth" : ""}${c.mouse ? ", mouse" : ""}`;
         if (await p.evaluate(() => document.documentElement.classList.contains("menupage"))) { await p.touchscreen.tap(...mid("g_app")); await sleep(c.early || 900); }
         else if (await p.evaluate(() => section !== "misc")) { await p.evaluate(() => { setPicker(true); }); await sleep(700); await p.touchscreen.tap(...mid("g_app")); await sleep(c.early || 900); }
         await p.evaluate(() => {
@@ -2365,6 +2368,7 @@ const CHECKS = [
         if (c.back === "arrow") { const b = await p.evaluate(() => { const r = $("btnBack").getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }); if (c.mouse) await p.mouse.click(b[0], b[1]); else await p.touchscreen.tap(b[0], b[1]); }
         else if (c.back === "key") await p.evaluate(() => morpheBack());
         else if (c.back === "system") await p.evaluate(() => { morpheBackStart(2, 0); morpheBack(); });
+        else if (c.back === "late") await p.evaluate(g => { morpheBackStart(2, 0); setTimeout(() => morpheBack(), g); }, c.gap);
         else { await p.evaluate(() => morpheBackStart(0, 0)); for (let i = 1; i <= 6; i++) { await p.evaluate(i => morpheBackProgress(i / 12, i * 30), i); await sleep(16); } await p.evaluate(() => morpheBack()); }
         await sleep(c.wait);
         const xy = mid(c.to);
@@ -2388,7 +2392,7 @@ const CHECKS = [
         // time whatever was left, the menu stood still for 5 to 8 frames before the card grew)
         if (c.direct) {
           const at = k => { const l = r.trace.split("\n").find(l => l.split("\t")[1] === k[0] && l.split("\t")[2].startsWith(k[1])); return l ? parseFloat(l) : NaN; };
-          const took = at(["nav", "the menu takes over"]) - at(["press", ""]), left = 1 - ((r.fr[Math.max(0, r.tap - 1)] || {}).x ?? 0), most = Math.max(Math.max(40, 90 * left) + 30, (c.hold || 0) + 60) + (c.stall || 0); // (or when the finger lifts, if that is later)
+          const took = at(["nav", "the menu takes over"]) - at(["press", ""]), left = 1 - ((r.fr[Math.max(0, r.tap - 1)] || {}).x ?? 0), most = Math.max(Math.max(40, 90 * left) + 30, (c.hold || 0) + 60) + (c.stall || 0) + (c.gap || 0); // (or when the finger lifts, if that is later)
           if (took > most) bad.push(`${tag}: the old screen had ${Math.round(left * 100)}% of its way to go at the tap, and the menu took over only ${Math.round(took)} ms after the press (at most ${Math.round(most)})`);
         }
         if (c.direct && fr.some(x => x.page)) bad.push(`${tag}: the plain menu page was drawn for ${fr.filter(x => x.page).length} frame(s) between the sliding screen and the growing one`);

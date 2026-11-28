@@ -119,7 +119,10 @@ if (INAPP) {
   // one step). While the finger is down the menu does not take over (it would show its own top bar for
   // those frames): it does when the finger lifts without a tap.
   const HURRY_MS = 90, HURRY_MIN = 40;
-  const moving = () => !!(peek && peek.leaving && (peek.timer || peek.wait)) || !!(menuPage && $("picker")._pop);
+  // (peek.key: Back from the key or the button, no finger on the edge. The app sends its start and then the
+  // Back itself; on the phone the two came 104 ms apart over two slow frames, and a tap between them was a
+  // plain tap on the old screen. From the key's start the screen is leaving: a tap waits for the Back.)
+  const moving = () => !!(peek && (peek.leaving ? peek.timer || peek.wait : peek.key)) || !!(menuPage && $("picker")._pop);
   // the Back slide, from where the screen is now, to its end in HURRY_MS
   const hurry = () => {
     if (!(peek && peek.leaving && peek.timer) || peek.hurried) return;
@@ -140,6 +143,7 @@ if (INAPP) {
     __trace.mark("press", "during a Back motion: it hurries on, the tap is aimed when the finger lifts");
     e.stopPropagation(); // no press look or hold on a part that only passes under the finger
     if (peek && peek.leaving && peek.timer) { hurry(); peek.held = true; }
+    else if (peek && peek.key && !peek.leaving) peek.rush = peek.held = true; // its slide hurries from the start (morpheBack)
     else if (menuPage && $("picker")._pop) $("picker")._pop.updatePlaybackRate(2.5);
   }, true);
   const lifted = () => {
@@ -153,8 +157,8 @@ if (INAPP) {
     // A quick tap lifts while the old screen is still on its way out (the phone: the click came 30 to 45 ms
     // after the press, the screen was 40% away and gone in one step). The tap waits the few frames the slide
     // still takes, then goes to what rests under the finger there.
-    if (e.isTrusted && peek && peek.leaving && peek.timer) {
-      const x = e.clientX, y = e.clientY; hurry(); resettled = false;
+    if (e.isTrusted && peek && (peek.leaving ? peek.timer : peek.key)) {
+      const x = e.clientX, y = e.clientY; hurry(); peek.rush = true; resettled = false;
       __trace.mark("aim", "the tap waits for the old screen to leave (" + Math.round(peekGone() * 100) + "% away)");
       peek.tap = () => { const real = menuPart(document.elementFromPoint(x, y)); __trace.mark("aim", real ? "the tap goes to what rests under the finger" : "nothing to tap rests under the finger: the tap is dropped"); if (real) real.click(); };
       e.stopPropagation(); e.preventDefault(); return;
@@ -436,7 +440,7 @@ if (INAPP) {
     if (!canPeek()) return;
     stopGrow(); // a screen still growing out of its card is in place before it follows the finger
     if (peek) { clearTimeout(peek.timer); peekEnd(true); }
-    peek = { edge: edge === 1 ? 1 : 0, x: typeof x === "number" && isFinite(x) ? x : (edge === 1 ? peekW() : 0), f: 0 };
+    peek = { edge: edge === 1 ? 1 : 0, key: edge === 2, x: typeof x === "number" && isFinite(x) ? x : (edge === 1 ? peekW() : 0), f: 0 };
     if (pickDirty) paintPicker(); // (left undrawn when its last card was tapped, list.js renderBar)
     pk.classList.add("open"); // the menu, drawn behind the screen
     document.documentElement.classList.add("peekback");
@@ -465,6 +469,7 @@ if (INAPP) {
     const left = 1 - peek.f;
     peek.leaving = true; // from here the menu is the page: a press ends the slide at once (settle)
     peekTo(1, Math.round(140 + 160 * left), "cubic-bezier(.2, .8, .3, 1)", () => { peekEnd(); setMenu(true, null); });
+    if (peek.rush) hurry(); // a tap already waits for this Back (it came between the key's start and the Back)
   };
   // every call from the app is noted when it arrives (the Back gesture's progress only once per gesture)
   let steps = 0;
