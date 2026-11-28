@@ -2346,7 +2346,7 @@ const CHECKS = [
       // a mouse (the App view in a browser): the press and the release can land on different parts of a moving menu
       cases.push({ back: "arrow", wait: 60, to: "g_browse", mouse: true }, { back: "key", wait: 0, to: "g_browse", mouse: true });
       for (const c of cases) {
-        const tag = `${c.back === "late" ? "Back key whose Back comes " + c.gap + " ms after its start" : c.back + " back"}, ${c.to === "g_app" ? "same" : "other"} card after ${c.wait} ms${c.hold ? ", finger down " + c.hold + " ms" : ""}${c.early ? ", Back " + c.early + " ms into the growth" : ""}${c.mouse ? ", mouse" : ""}`;
+        const tag = (c.stall ? `a ${c.stall} ms slow frame as the slide hurries, ` : "") + `${c.back === "late" ? "Back key whose Back comes " + c.gap + " ms after its start" : c.back + " back"}, ${c.to === "g_app" ? "same" : "other"} card after ${c.wait} ms${c.hold ? ", finger down " + c.hold + " ms" : ""}${c.early ? ", Back " + c.early + " ms into the growth" : ""}${c.mouse ? ", mouse" : ""}`;
         if (await p.evaluate(() => document.documentElement.classList.contains("menupage"))) { await p.touchscreen.tap(...mid("g_app")); await sleep(c.early || 900); }
         else if (await p.evaluate(() => section !== "misc")) { await p.evaluate(() => { setPicker(true); }); await sleep(700); await p.touchscreen.tap(...mid("g_app")); await sleep(c.early || 900); }
         await p.evaluate(() => {
@@ -2373,7 +2373,9 @@ const CHECKS = [
         await sleep(c.wait);
         const xy = mid(c.to);
         await p.evaluate(g => { __trace.clear(); window.__nav.tap = window.__nav.fr.length; window.__card = document.querySelector(`#pickGrid [data-group="${g}"]`); }, c.to);
-        if (c.stall) await p.evaluate(ms => window.addEventListener("pointerdown", () => setTimeout(() => { const t = performance.now(); while (performance.now() - t < ms); }, 0), { capture: true, once: true }), c.stall);
+        // the slow frame comes right after the hurried slide is set off, before its first frame (wherever else
+        // it fell, it hid the growth's first frames from this check's own watching, now and then)
+        if (c.stall) await p.evaluate(ms => { const real = __trace.mark; __trace.mark = (k, t) => { real(k, t); if (k === "peek" && /^slides away/.test(t)) { __trace.mark = real; Promise.resolve().then(() => { const t0 = performance.now(); while (performance.now() - t0 < ms); }); } }; }, c.stall);
         if (c.hold) { await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: xy[0], y: xy[1] }] }); await sleep(c.hold); await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); }
         else if (c.mouse) await p.mouse.click(xy[0], xy[1]);
         else await p.touchscreen.tap(xy[0], xy[1]);
@@ -2386,7 +2388,7 @@ const CHECKS = [
         else if (!r.first || Math.max(...r.first.map((v, j) => Math.abs(v - rest[c.to][j]))) > 4) bad.push(`${tag}: the screen grew from ${r.first ? Math.round(Math.max(...r.first.map((v, j) => Math.abs(v - rest[c.to][j])))) + "px beside" : "somewhere other than"} its card`);
         if (r.kept === false) bad.push(`${tag}: the menu was built again on the tap that left it`);
         if (r.bar > .2) bad.push(`${tag}: the top bar's new buttons stood at full strength (${r.bar.toFixed(2)}) while the screen was still unseen`);
-        if (c.stall && r.gone < .97) bad.push(`${tag}, a ${c.stall} ms slow frame as the slide hurries: the old screen was only ${Math.round(r.gone * 100)}% away when it was cut`);
+        if (c.stall && r.gone < .97) bad.push(`${tag}: the old screen was only ${Math.round(r.gone * 100)}% away when it was cut`);
         else if (c.direct && r.gone < .85) bad.push(`${tag}: the old screen was only ${Math.round(r.gone * 100)}% away when it was cut`);
         // the wait for the old screen is no longer than the way it still has to go (the phone: with the full
         // time whatever was left, the menu stood still for 5 to 8 frames before the card grew)
