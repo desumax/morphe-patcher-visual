@@ -2324,6 +2324,10 @@ const CHECKS = [
       for (const back of ["swipe", "arrow", "key"]) for (const wait of [0, 60, 150, 300]) for (const to of ["g_browse", "g_app"]) cases.push({ back, wait, to });
       // the finger goes down while the Back motion is still finishing and lifts after it (what Max's quick taps do)
       cases.push({ back: "swipe", wait: 120, to: "g_browse", hold: 250 }, { back: "swipe", wait: 120, to: "g_app", hold: 250 }, { back: "arrow", wait: 40, to: "g_browse", hold: 250 });
+      // Max's phone, test 19 (recorded with the trace): the finger is down for a few frames, all of them within
+      // the Back slide. The slide was ended at the press, and the plain menu, with its own top bar, was drawn
+      // until the finger lifted: one frame of the main menu between the sliding screen and the growing one.
+      cases.push({ back: "swipe", wait: 20, to: "g_browse", hold: 60, direct: true }, { back: "swipe", wait: 20, to: "g_app", hold: 60, direct: true }, { back: "swipe", wait: 60, to: "g_browse", hold: 45, direct: true });
       // Back while the screen is still growing out of its card, then the next card at once
       cases.push({ back: "arrow", wait: 80, to: "g_browse", early: 90 }, { back: "swipe", wait: 80, to: "g_browse", early: 90 }, { back: "key", wait: 0, to: "g_app", early: 150 });
       // a mouse (the App view in a browser): the press and the release can land on different parts of a moving menu
@@ -2341,7 +2345,7 @@ const CHECKS = [
               const b = ed.getBoundingClientRect(), k = b.height / ed.offsetHeight, v = ((/inset\(([^)]*?)(?: round|\))/.exec(es.clipPath) || [])[1] || "0").trim().split(/\s+/).map(parseFloat), q = [v[0], v[1] ?? v[0], v[2] ?? v[0], v[3] ?? v[1] ?? v[0]];
               out.first = [b.left + q[3] * k, b.top + q[0] * k, b.right - q[1] * k, b.bottom - q[2] * k];
             }
-            out.fr.push({ grow: root.classList.contains("cardgrow"), menu: root.classList.contains("menupage") || root.classList.contains("peekback"), op: +es.opacity, sc: m ? +m[1] : 1, pk: +getComputedStyle(pk).opacity });
+            out.fr.push({ grow: root.classList.contains("cardgrow"), page: root.classList.contains("menupage"), menu: root.classList.contains("menupage") || root.classList.contains("peekback"), op: +es.opacity, sc: m ? +m[1] : 1, pk: +getComputedStyle(pk).opacity });
             requestAnimationFrame(f);
           };
           requestAnimationFrame(f);
@@ -2362,6 +2366,7 @@ const CHECKS = [
         const fr = r.fr.slice(r.tap);
         if (!fr.some(x => x.grow && x.op > .05 && x.sc < .7)) bad.push(`${tag}: the opening animation was skipped`);
         else if (!r.first || Math.max(...r.first.map((v, j) => Math.abs(v - rest[c.to][j]))) > 4) bad.push(`${tag}: the screen grew from ${r.first ? Math.round(Math.max(...r.first.map((v, j) => Math.abs(v - rest[c.to][j])))) + "px beside" : "somewhere other than"} its card`);
+        if (c.direct && fr.some(x => x.page)) bad.push(`${tag}: the plain menu page was drawn for ${fr.filter(x => x.page).length} frame(s) between the sliding screen and the growing one`);
         const flash = fr.find(x => !x.grow && !x.menu && x.pk > .02);
         if (flash) bad.push(`${tag}: the main menu showed over the new screen (opacity ${flash.pk.toFixed(2)})`);
       }

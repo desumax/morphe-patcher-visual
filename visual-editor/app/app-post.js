@@ -107,22 +107,32 @@ if (INAPP) {
     return did;
   };
   const menuPart = x => (x && x.closest ? x.closest("#picker button, #picker [data-sec], #picker [data-group], #picker input, #picker a, #picker label") : null);
-  // (From the moment a Back swipe is let go the menu is the page, also where the old screen still slides
-  // over it: a quick tap is aimed at the card that is about to be there.)
+  // From the moment a Back swipe is let go the menu is the page, also where the old screen still slides
+  // over it: a quick tap is aimed at the card that is about to be there.
+  // A press does not end the motion (Max's phone, Nov 28, recorded with the trace: it did, so the old
+  // screen vanished in one step and the plain menu, with its own top bar, was drawn for as long as the finger
+  // was down, one frame, before the next screen began to grow: the flash). The motion goes on under the
+  // finger; when the finger lifts, the click ends it, is aimed, and starts the growth in the same step, so
+  // no frame of the plain menu is drawn between the sliding screen and the growing one.
+  const moving = () => !!(peek && peek.leaving && peek.timer) || !!(menuPage && $("picker")._pop);
   document.addEventListener("pointerdown", e => {
-    opened = null; resettled = settle();
+    opened = null; resettled = moving();
     if (!resettled) return;
-    // the tap belongs to what rests under the finger now
-    const real = document.elementFromPoint(e.clientX, e.clientY);
-    if (menuPart(real) !== menuPart(e.target)) e.stopPropagation(); // no press look or hold on a part that only passed under the finger
+    __trace.mark("press", "during a Back motion: it goes on, the tap is aimed when the finger lifts");
+    e.stopPropagation(); // no press look or hold on a part that only passes under the finger
   }, true);
   document.addEventListener("click", e => {
-    const was = resettled; resettled = false;
+    const was = resettled || moving(); resettled = false;
+    settle();
     if (was && e.isTrusted) {
-      const real = menuPart(document.elementFromPoint(e.clientX, e.clientY));
-      if (real !== menuPart(e.target)) { __trace.mark("aim", real ? "the tap goes to what rests under the finger" : "nothing rests under the finger: the tap is dropped"); e.stopPropagation(); e.preventDefault(); if (real) real.click(); return; }
+      // the tap belongs to what rests under the finger now, not to what was passing there (a card of the
+      // menu while it grew, a row of the screen that was leaving)
+      const at = document.elementFromPoint(e.clientX, e.clientY), real = menuPart(at);
+      if (real ? real !== menuPart(e.target) : !(at && (at === e.target || e.target.contains(at)))) {
+        __trace.mark("aim", real ? "the tap goes to what rests under the finger" : "nothing to tap rests under the finger: the tap is dropped");
+        e.stopPropagation(); e.preventDefault(); if (real) real.click(); return;
+      }
     }
-    settle(); // (a click without a press: a key, a script)
     const c = menuPage && e.target.closest && e.target.closest("#picker .pick");
     opened = c ? { rect: stillRect(c), radius: getComputedStyle(c).borderRadius, t: performance.now() } : null;
   }, true);
