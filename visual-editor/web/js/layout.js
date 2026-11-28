@@ -189,7 +189,7 @@ function lensFilter(w, h, r, L) {
 }
 let lensOn = new Set(), lensRaf = 0;
 function lensClear(e) { e.style.backdropFilter = ""; e.style.webkitBackdropFilter = ""; }
-function liquidSync() {
+function liquidSync(t, menuToo) {
   lensRaf = 0;
   const ph = $("phone"), tier = theme === "glass" && lensOK ? +(ph.dataset.gt || 0) : 0;
   if (!tier) { lensOn.forEach(lensClear); lensOn = new Set(); return; }
@@ -197,6 +197,13 @@ function liquidSync() {
   // the top bar slid away while scrolling keeps its glass: taking it off and baking it again on every hide
   // and show was work in the middle of a swipe, and the bar came back without its glass for a moment
   const barAway = $("app").classList.contains("barhidden");
+  // The menu and a screen changing places in the app (the menu behind a Back swipe, the frames that hand
+  // over after Back, a card's screen growing out of the menu): the menu's glass stays as it is until that is
+  // over. Under the swipe the menu stands to one side, so a thumb near that edge counted as off the screen,
+  // lost its lens and got it back when the menu took over, as the tapped card began to grow: a lens put on
+  // while the menu's layer changed cost the phone a frame of the toggle's words and thumb (Max's phone,
+  // Nov 28). menuToo: the one deal before the swipe moves the menu (app-post.js morpheBackStart).
+  const handing = !menuToo && document.documentElement.matches(".peekback, .peekreset, .cardgrow"), menu = $("picker");
   // the list's thumbs count only where the list can be seen: inside the scroller, below the sticky preview
   // (the window's bounds let a hidden thumb take one of the LENS_CAP places)
   const scr = $("scroller"), sc = scr.getBoundingClientRect(), stk = $("stick"), lt = Math.max(sc.top, stk && stk.offsetHeight ? stk.getBoundingClientRect().bottom : sc.top), lb = sc.bottom;
@@ -207,6 +214,7 @@ function liquidSync() {
     ph.querySelectorAll(R.sel).forEach(e => {
       if (seen.has(e) || (R.cap && n >= LENS_CAP)) return; seen.add(e);
       if (barAway && lensOn.has(e) && e.closest(".appbar")) { keep.add(e); return; }
+      if (handing && menu.contains(e)) { if (lensOn.has(e)) keep.add(e); return; }
       const b = e.getBoundingClientRect(); if (b.width < 4 || b.height < 4 || b.bottom < 0 || b.top > vh || b.right < 0 || b.left > vw) return;
       if (R.cap && scr.contains(e) && (b.bottom <= lt || b.top >= lb)) return;
       if (e.checkVisibility && !e.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true, opacityProperty: true, visibilityProperty: true })) return; // a closed menu or dialog

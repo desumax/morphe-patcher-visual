@@ -120,27 +120,43 @@ if (INAPP) {
   // those frames): it does when the finger lifts without a tap.
   const HURRY_MS = 90;
   const moving = () => !!(peek && peek.leaving && (peek.timer || peek.wait)) || !!(menuPage && $("picker")._pop);
+  // the Back slide, from where the screen is now, to its end in HURRY_MS
+  const hurry = () => {
+    if (!(peek && peek.leaving && peek.timer) || peek.hurried) return;
+    const done = peek.done, es = getComputedStyle(ed), ps = getComputedStyle(pk), now = [es.transform, es.boxShadow, ps.transform, ps.opacity];
+    clearTimeout(peek.timer);
+    ed.style.transition = pk.style.transition = "none"; [ed.style.transform, ed.style.boxShadow, pk.style.transform, pk.style.opacity] = now;
+    void ed.offsetWidth; peek.hurried = true;
+    peekTo(1, HURRY_MS, "cubic-bezier(.3, .7, .4, 1)", done);
+  };
+  // the slide is over: the menu takes over, and a tap that waited for it (the click below) goes on at once,
+  // in the same step, so the plain menu is not drawn in between
+  const peekOver = () => { const p = peek, tap = p && p.tap; if (!p) return; p.tap = null; p.done(); if (tap) tap(); };
   document.addEventListener("pointerdown", e => {
     opened = null; resettled = moving();
     if (!resettled) return;
     __trace.mark("press", "during a Back motion: it hurries on, the tap is aimed when the finger lifts");
     e.stopPropagation(); // no press look or hold on a part that only passes under the finger
-    if (peek && peek.leaving && peek.timer) {
-      const done = peek.done, es = getComputedStyle(ed), ps = getComputedStyle(pk), now = [es.transform, es.boxShadow, ps.transform, ps.opacity];
-      clearTimeout(peek.timer);
-      ed.style.transition = pk.style.transition = "none"; [ed.style.transform, ed.style.boxShadow, pk.style.transform, pk.style.opacity] = now;
-      void ed.offsetWidth; peek.held = true;
-      peekTo(1, HURRY_MS, "cubic-bezier(.3, .7, .4, 1)", done);
-    } else if (menuPage && $("picker")._pop) $("picker")._pop.updatePlaybackRate(2.5);
+    if (peek && peek.leaving && peek.timer) { hurry(); peek.held = true; }
+    else if (menuPage && $("picker")._pop) $("picker")._pop.updatePlaybackRate(2.5);
   }, true);
   const lifted = () => {
     if (!peek || !peek.held) return;
     peek.held = false;
     // (a tap's click comes right after and takes over itself, settle)
-    if (peek.wait) setTimeout(() => { if (peek && peek.wait) { peek.wait = false; peek.done(); } }, 80);
+    if (peek.wait) setTimeout(() => { if (peek && peek.wait) { peek.wait = false; peekOver(); } }, 80);
   };
   document.addEventListener("pointerup", lifted, true); document.addEventListener("pointercancel", lifted, true);
   document.addEventListener("click", e => {
+    // A quick tap lifts while the old screen is still on its way out (the phone: the click came 30 to 45 ms
+    // after the press, the screen was 40% away and gone in one step). The tap waits the few frames the slide
+    // still takes, then goes to what rests under the finger there.
+    if (e.isTrusted && peek && peek.leaving && peek.timer) {
+      const x = e.clientX, y = e.clientY; hurry(); resettled = false;
+      __trace.mark("aim", "the tap waits for the old screen to leave (" + Math.round(peekGone() * 100) + "% away)");
+      peek.tap = () => { const real = menuPart(document.elementFromPoint(x, y)); __trace.mark("aim", real ? "the tap goes to what rests under the finger" : "nothing to tap rests under the finger: the tap is dropped"); if (real) real.click(); };
+      e.stopPropagation(); e.preventDefault(); return;
+    }
     const was = resettled || moving(); resettled = false;
     settle();
     if (was && e.isTrusted) {
@@ -379,7 +395,7 @@ if (INAPP) {
     peek.timer = setTimeout(() => {
       // the slide is over while the finger that hurried it is still down: the menu takes over when it lifts
       if (peek && peek.held) { peek.timer = 0; peek.wait = true; __trace.mark("peek", "over; the menu takes over when the finger lifts"); return; }
-      done();
+      if (peek && peek.tap) { peek.timer = 0; peekOver(); } else done();
     }, ms + 20);
   };
   // The menu page under a Back swipe: the whole editor shrinks toward the finger with round corners (as
@@ -412,7 +428,14 @@ if (INAPP) {
     if (pickDirty) paintPicker(); // (left undrawn when its last card was tapped, list.js renderBar)
     pk.classList.add("open"); // the menu, drawn behind the screen
     document.documentElement.classList.add("peekback");
-    ed.style.transition = pk.style.transition = "none"; peekDraw(0);
+    // The menu is complete from the swipe's first frame: its three-way toggles get their thumbs (they can
+    // be measured now) and the glass its lenses, worked out where the menu rests, before it is put beside
+    // the screen. Under the swipe it starts 30% to one side, so a thumb near that edge counted as off the
+    // screen and got its lens only when the menu took over: in the very frames a tapped card began to grow,
+    // and on the phone the UI design toggle was drawn without its words and thumb for one of them.
+    ed.style.transition = pk.style.transition = "none"; pk.style.transform = "none";
+    placeSeg3(); liquidSync(0, true);
+    peekDraw(0);
   };
   window.morpheBackProgress = (p, x) => { if (lp) lpDraw(leaveAt(p, x)); else if (peek && !peek.timer && !peek.leaving) peekDraw(peekAt(p, x)); };
   window.morpheBackCancel = () => {
