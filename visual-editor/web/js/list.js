@@ -122,9 +122,12 @@ function renderBar() {
   $("btnReset").disabled = mode !== "mod" || !Object.keys(PREF).some(k => JSON.stringify(state[k]) !== JSON.stringify(defaults[k]));
   // the screen menu is drawn now only while it can be seen; a change made in a screen (every tap redraws
   // the bar) leaves it for a quiet moment instead, off the tap's own frames, and opening it draws it first
-  if (pickerOpen || !$("pickGrid").firstChild) paintPicker(); else { pickDirty = true; clearTimeout(pickLater); pickLater = setTimeout(() => { if (pickDirty) paintPicker(); }, 400); }
+  // (and not while it is being left for a screen, select.js quickSection: on Max's phone, Nov 28, the menu
+  // was built again on the very tap that left it, so the first frame of the screen's growth showed its pill
+  // rows without their words, drawn a frame late, and the tap's frame took that much longer)
+  if ((pickerOpen && !pickLeaving) || !$("pickGrid").firstChild) paintPicker(); else { pickDirty = true; clearTimeout(pickLater); pickLater = setTimeout(() => { if (pickDirty) paintPicker(); }, pickLeaving ? 900 : 400); }
 }
-let pickDirty = false, pickLater = 0;
+let pickDirty = false, pickLater = 0, pickLeaving = false;
 // No card shows as the current one until a screen has been opened from the menu (or search): Max, Nov 24,
 // the first open already had a card marked (app and web view alike)
 let menuChosen = false;

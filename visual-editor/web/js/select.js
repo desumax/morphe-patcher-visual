@@ -266,7 +266,8 @@ function quickSection(id) {
   stopDemo(); stopScenario();
   section = id; selected = null; peekKid = null; peekPar = null; trayOpen = false; lastTab[groupOf(id).id] = id;
   window.__drawBehind = null; // drawn here, not the old screen first (boot.js)
-  $("scroller").scrollTop = 0; renderAll();
+  $("scroller").scrollTop = 0;
+  pickLeaving = true; try { renderAll(); } finally { pickLeaving = false; } // the menu itself is drawn again once it is out of sight
 }
 const menuCovers = () => document.documentElement.classList.contains("menupage");
 function switchSection(id, after) {
