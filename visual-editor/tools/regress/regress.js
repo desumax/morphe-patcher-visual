@@ -2354,7 +2354,7 @@ const CHECKS = [
               const b = ed.getBoundingClientRect(), k = b.height / ed.offsetHeight, v = ((/inset\(([^)]*?)(?: round|\))/.exec(es.clipPath) || [])[1] || "0").trim().split(/\s+/).map(parseFloat), q = [v[0], v[1] ?? v[0], v[2] ?? v[0], v[3] ?? v[1] ?? v[0]];
               out.first = [b.left + q[3] * k, b.top + q[0] * k, b.right - q[1] * k, b.bottom - q[2] * k];
             }
-            out.fr.push({ grow: root.classList.contains("cardgrow"), page: root.classList.contains("menupage"), menu: root.classList.contains("menupage") || root.classList.contains("peekback"), op: +es.opacity, sc: m ? +m[1] : 1, pk: +getComputedStyle(pk).opacity });
+            out.fr.push({ x: root.classList.contains("peekback") ? out.x : 1, grow: root.classList.contains("cardgrow"), page: root.classList.contains("menupage"), menu: root.classList.contains("menupage") || root.classList.contains("peekback"), op: +es.opacity, sc: m ? +m[1] : 1, pk: +getComputedStyle(pk).opacity });
             requestAnimationFrame(f);
           };
           requestAnimationFrame(f);
@@ -2365,12 +2365,12 @@ const CHECKS = [
         else { await p.evaluate(() => morpheBackStart(0, 0)); for (let i = 1; i <= 6; i++) { await p.evaluate(i => morpheBackProgress(i / 12, i * 30), i); await sleep(16); } await p.evaluate(() => morpheBack()); }
         await sleep(c.wait);
         const xy = mid(c.to);
-        await p.evaluate(g => { window.__nav.tap = window.__nav.fr.length; window.__card = document.querySelector(`#pickGrid [data-group="${g}"]`); }, c.to);
+        await p.evaluate(g => { __trace.clear(); window.__nav.tap = window.__nav.fr.length; window.__card = document.querySelector(`#pickGrid [data-group="${g}"]`); }, c.to);
         if (c.hold) { await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: xy[0], y: xy[1] }] }); await sleep(c.hold); await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); }
         else if (c.mouse) await p.mouse.click(xy[0], xy[1]);
         else await p.touchscreen.tap(xy[0], xy[1]);
         await sleep(1100);
-        const r = await p.evaluate(() => ({ ...window.__nav, menu: document.documentElement.classList.contains("menupage"), group: groupOf(section).id }));
+        const r = await p.evaluate(() => ({ ...window.__nav, trace: __trace.dump(), menu: document.documentElement.classList.contains("menupage"), group: groupOf(section).id }));
         if (r.menu) { bad.push(`${tag}: the tap was lost, the menu is still the page`); continue; }
         if (r.group !== c.to) { bad.push(`${tag}: opened ${r.group}, not the card under the finger`); continue; }
         const fr = r.fr.slice(r.tap);
@@ -2379,6 +2379,13 @@ const CHECKS = [
         if (r.kept === false) bad.push(`${tag}: the menu was built again on the tap that left it`);
         if (r.bar > .2) bad.push(`${tag}: the top bar's new buttons stood at full strength (${r.bar.toFixed(2)}) while the screen was still unseen`);
         if (c.direct && r.gone < .85) bad.push(`${tag}: the old screen was only ${Math.round(r.gone * 100)}% away when it was cut`);
+        // the wait for the old screen is no longer than the way it still has to go (the phone: with the full
+        // time whatever was left, the menu stood still for 5 to 8 frames before the card grew)
+        if (c.direct) {
+          const at = k => { const l = r.trace.split("\n").find(l => l.split("\t")[1] === k[0] && l.split("\t")[2].startsWith(k[1])); return l ? parseFloat(l) : NaN; };
+          const took = at(["nav", "the menu takes over"]) - at(["press", ""]), left = 1 - ((r.fr[Math.max(0, r.tap - 1)] || {}).x ?? 0), most = Math.max(Math.max(40, 90 * left) + 30, (c.hold || 0) + 60); // (or when the finger lifts, if that is later)
+          if (took > most) bad.push(`${tag}: the old screen had ${Math.round(left * 100)}% of its way to go at the tap, and the menu took over only ${Math.round(took)} ms after the press (at most ${Math.round(most)})`);
+        }
         if (c.direct && fr.some(x => x.page)) bad.push(`${tag}: the plain menu page was drawn for ${fr.filter(x => x.page).length} frame(s) between the sliding screen and the growing one`);
         const flash = fr.find(x => !x.grow && !x.menu && x.pk > .02);
         if (flash) bad.push(`${tag}: the main menu showed over the new screen (opacity ${flash.pk.toFixed(2)})`);
@@ -2393,7 +2400,7 @@ const CHECKS = [
     async run() {
       const { p, ctx } = await open("app/index.html", { viewport: { width: 412, height: 915 }, touch: true });
       await p.evaluate(() => { uiPick("glass"); }); await sleep(1200);
-      await p.evaluate(() => { if ($("phone").dataset.gt !== "2") { glassForced = 2; glassTierApply(); } lastTab.g_app = "misc"; if (!pickerOpen) setPicker(true); }); await sleep(900);
+      await p.evaluate(() => { if ($("phone").dataset.gt !== "2") { glassForced = 2; glassTierApply(); } lastTab.g_app = "misc"; design = "clean"; renderBar(); renderList(); if (!pickerOpen) setPicker(true); }); await sleep(900);
       ok(await p.evaluate(() => $("phone").dataset.gt === "2" && /lens/.test(document.querySelector("#picker .uirow .seg3-th").style.backdropFilter)), "Full glass could not be switched on for this check (the toggle's thumb wears no lens on the open menu)");
       const xy = g => p.evaluate(g => { const r = document.querySelector(`#pickGrid [data-group="${g}"]`).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }, g);
       const app = await xy("g_app"), browse = await xy("g_browse");
@@ -2405,9 +2412,11 @@ const CHECKS = [
           const out = window.__lens = { fr: [], tap: -1 }, t0 = performance.now(), root = document.documentElement;
           const f = () => { if (window.__lens !== out || performance.now() - t0 > 2200) return;
             const segs = [...document.querySelectorAll("#picker .seg3")];
-            out.fr.push({ lens: segs.map(s => s.querySelector(".seg3-th").style.backdropFilter).join(" | "), th: segs.every(s => s.classList.contains("th")), peek: root.classList.contains("peekback"), grow: root.classList.contains("cardgrow") }); requestAnimationFrame(f); };
+            out.fr.push({ scr: [...document.querySelectorAll("#scroller .lt7 > i, #scroller .ctl .opt")].map(e => e.style.backdropFilter ? 1 : 0).join(""), lens: segs.map(s => s.querySelector(".seg3-th").style.backdropFilter).join(" | "), th: segs.every(s => s.classList.contains("th")), peek: root.classList.contains("peekback"), grow: root.classList.contains("cardgrow") }); requestAnimationFrame(f); };
           requestAnimationFrame(f);
         });
+        const worn = await p.evaluate(() => [...document.querySelectorAll("#scroller .lt7 > i, #scroller .ctl .opt")].map(e => e.style.backdropFilter ? 1 : 0).join(""));
+        ok(wait < 1000 || (worn.match(/1/g) || []).length >= 5, `swipe from the ${edge ? "right" : "left"}, card opened ${wait} ms before: the screen under the swipe has only ${(worn.match(/1/g) || []).length} glass thumbs (${worn}), too few to meet the limit together with the menu's`);
         await p.evaluate(e => morpheBackStart(e, e ? innerWidth : 0), edge); for (let i = 1; i <= 8; i++) { await p.evaluate(([e, i]) => morpheBackProgress(i / 12, e ? innerWidth - i * 30 : i * 30), [edge, i]); await sleep(30); }
         await p.evaluate(() => morpheBack()); await sleep(50);
         await p.evaluate(() => { window.__lens.tap = window.__lens.fr.length; });
@@ -2418,6 +2427,9 @@ const CHECKS = [
         ok(swipe.length > 4 && grow.length > 4, `${tag}: the swipe (${swipe.length} frames) or the growth (${grow.length}) was not seen`);
         const bare = x => !x.th || x.lens.split(" | ").some(v => !/lens/.test(v)), late = swipe.filter(bare).length;
         ok(!late, `${tag}: under the swipe a three-way toggle of the menu had no ${swipe.some(x => !x.th) ? "thumb" : "lens on its thumb"} for ${late} of ${swipe.length} frames (it arrives when a card is tapped, in the growth's first frames)`);
+        // the screen's own glass is not dealt again as the swipe starts (the phone: the chips of its bottom card blank for a frame or two)
+        const lost = wait < 1000 ? -1 : swipe.findIndex(x => x.scr !== worn); // (a screen opened a moment ago still gets its first glass)
+        ok(lost < 0, `${tag}: the screen's glass thumbs changed in frame ${lost + 1} of the swipe (${worn} to ${lost >= 0 ? swipe[lost].scr : ""}): its chips blank for a frame`);
         const last = swipe[swipe.length - 1], turn = grow.findIndex(x => x.lens !== last.lens || x.th !== last.th);
         ok(turn < 0, `${tag}: the toggles' glass changed in frame ${turn + 1} of the growth ("${last.lens}" to "${turn >= 0 ? grow[turn].lens : ""}")`);
         await p.evaluate(() => { setPicker(true); }); await sleep(900);

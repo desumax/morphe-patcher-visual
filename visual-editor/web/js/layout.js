@@ -202,7 +202,10 @@ function liquidSync(t, menuToo) {
   // over. Under the swipe the menu stands to one side, so a thumb near that edge counted as off the screen,
   // lost its lens and got it back when the menu took over, as the tapped card began to grow: a lens put on
   // while the menu's layer changed cost the phone a frame of the toggle's words and thumb (Max's phone,
-  // Nov 28). menuToo: the one deal before the swipe moves the menu (app-post.js morpheBackStart).
+  // Nov 28). menuToo: the one deal before the swipe moves the menu (app-post.js morpheBackStart); it deals
+  // the menu only and leaves the screen's glass as it is: with the menu's thumbs counted first, the screen's
+  // last thumbs lost their lenses to LENS_CAP as its layer was made, and the chips of its bottom card were
+  // drawn blank for a frame or two at the start of every Back swipe (the phone, same evening).
   const handing = !menuToo && document.documentElement.matches(".peekback, .peekreset, .cardgrow"), menu = $("picker");
   // the list's thumbs count only where the list can be seen: inside the scroller, below the sticky preview
   // (the window's bounds let a hidden thumb take one of the LENS_CAP places)
@@ -214,7 +217,7 @@ function liquidSync(t, menuToo) {
     ph.querySelectorAll(R.sel).forEach(e => {
       if (seen.has(e) || (R.cap && n >= LENS_CAP)) return; seen.add(e);
       if (barAway && lensOn.has(e) && e.closest(".appbar")) { keep.add(e); return; }
-      if (handing && menu.contains(e)) { if (lensOn.has(e)) keep.add(e); return; }
+      if (menuToo ? !menu.contains(e) : handing && menu.contains(e)) { if (lensOn.has(e)) keep.add(e); return; }
       const b = e.getBoundingClientRect(); if (b.width < 4 || b.height < 4 || b.bottom < 0 || b.top > vh || b.right < 0 || b.left > vw) return;
       if (R.cap && scr.contains(e) && (b.bottom <= lt || b.top >= lb)) return;
       if (e.checkVisibility && !e.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true, opacityProperty: true, visibilityProperty: true })) return; // a closed menu or dialog

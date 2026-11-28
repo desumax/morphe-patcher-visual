@@ -118,7 +118,7 @@ if (INAPP) {
   // finger lifts and the next screen is drawn (on the phone it was a quarter of the way off and then gone in
   // one step). While the finger is down the menu does not take over (it would show its own top bar for
   // those frames): it does when the finger lifts without a tap.
-  const HURRY_MS = 90;
+  const HURRY_MS = 90, HURRY_MIN = 40;
   const moving = () => !!(peek && peek.leaving && (peek.timer || peek.wait)) || !!(menuPage && $("picker")._pop);
   // the Back slide, from where the screen is now, to its end in HURRY_MS
   const hurry = () => {
@@ -127,7 +127,9 @@ if (INAPP) {
     clearTimeout(peek.timer);
     ed.style.transition = pk.style.transition = "none"; [ed.style.transform, ed.style.boxShadow, pk.style.transform, pk.style.opacity] = now;
     void ed.offsetWidth; peek.hurried = true;
-    peekTo(1, HURRY_MS, "cubic-bezier(.3, .7, .4, 1)", done);
+    // the rest of the way takes its share of HURRY_MS: a screen that is nearly gone does not leave the
+    // menu standing still for the full time before the card grows (the phone: a pause of 5 to 8 frames)
+    peekTo(1, Math.max(HURRY_MIN, Math.round(HURRY_MS * (1 - peekGone()))), "cubic-bezier(.3, .7, .4, 1)", done, 4);
   };
   // the slide is over: the menu takes over, and a tap that waited for it (the click below) goes on at once,
   // in the same step, so the plain menu is not drawn in between
@@ -386,7 +388,7 @@ if (INAPP) {
     peek = null;
   };
   // from where the screen is to f, then done (the spring when it comes back, a quick glide when it leaves)
-  const peekTo = (f, ms, ease, done) => {
+  const peekTo = (f, ms, ease, done, spare = 20) => {
     __trace.mark("peek", `${f ? "slides away" : "springs back"} over ${ms} ms from ${peek.f.toFixed(2)}`);
     if (__trace.flag("nogrow")) ms = 0;
     const t = `${ms}ms ${ease}`;
@@ -396,7 +398,7 @@ if (INAPP) {
       // the slide is over while the finger that hurried it is still down: the menu takes over when it lifts
       if (peek && peek.held) { peek.timer = 0; peek.wait = true; __trace.mark("peek", "over; the menu takes over when the finger lifts"); return; }
       if (peek && peek.tap) { peek.timer = 0; peekOver(); } else done();
-    }, ms + 20);
+    }, ms + spare);
   };
   // The menu page under a Back swipe: the whole editor shrinks toward the finger with round corners (as
   // Android shows the screen it goes back to), and letting go leaves (leaveOut). Not while a restart waits:
