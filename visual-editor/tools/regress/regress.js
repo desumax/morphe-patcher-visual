@@ -2335,6 +2335,9 @@ const CHECKS = [
       // Second phone run: the click came 30 to 45 ms after the press, before the hurried slide had shown: the
       // old screen was 40% away (Back key) or 70% (swipe) and gone in one step.
       cases.push({ back: "system", wait: 20, to: "g_browse", hold: 30, direct: true }, { back: "system", wait: 20, to: "g_app", hold: 35, direct: true }, { back: "swipe", wait: 20, to: "g_browse", hold: 30, direct: true }, { back: "swipe", wait: 50, to: "g_app", hold: 40, direct: true }, { back: "system", wait: 0, to: "g_browse", direct: true });
+      // Fourth phone run: a slow frame (46 to 75 ms) as the hurried slide began; the slide started late, its
+      // clock ran out first, and the last 4 to 9% of the old screen went in one step (2 of 6 Back key runs).
+      cases.push({ back: "system", wait: 20, to: "g_browse", hold: 30, direct: true, stall: 70 }, { back: "system", wait: 50, to: "g_app", hold: 35, direct: true, stall: 60 }, { back: "swipe", wait: 20, to: "g_browse", hold: 30, direct: true, stall: 60 });
       // Back while the screen is still growing out of its card, then the next card at once
       cases.push({ back: "arrow", wait: 80, to: "g_browse", early: 90 }, { back: "swipe", wait: 80, to: "g_browse", early: 90 }, { back: "key", wait: 0, to: "g_app", early: 150 });
       // a mouse (the App view in a browser): the press and the release can land on different parts of a moving menu
@@ -2366,6 +2369,7 @@ const CHECKS = [
         await sleep(c.wait);
         const xy = mid(c.to);
         await p.evaluate(g => { __trace.clear(); window.__nav.tap = window.__nav.fr.length; window.__card = document.querySelector(`#pickGrid [data-group="${g}"]`); }, c.to);
+        if (c.stall) await p.evaluate(ms => window.addEventListener("pointerdown", () => setTimeout(() => { const t = performance.now(); while (performance.now() - t < ms); }, 0), { capture: true, once: true }), c.stall);
         if (c.hold) { await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: xy[0], y: xy[1] }] }); await sleep(c.hold); await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); }
         else if (c.mouse) await p.mouse.click(xy[0], xy[1]);
         else await p.touchscreen.tap(xy[0], xy[1]);
@@ -2378,12 +2382,13 @@ const CHECKS = [
         else if (!r.first || Math.max(...r.first.map((v, j) => Math.abs(v - rest[c.to][j]))) > 4) bad.push(`${tag}: the screen grew from ${r.first ? Math.round(Math.max(...r.first.map((v, j) => Math.abs(v - rest[c.to][j])))) + "px beside" : "somewhere other than"} its card`);
         if (r.kept === false) bad.push(`${tag}: the menu was built again on the tap that left it`);
         if (r.bar > .2) bad.push(`${tag}: the top bar's new buttons stood at full strength (${r.bar.toFixed(2)}) while the screen was still unseen`);
-        if (c.direct && r.gone < .85) bad.push(`${tag}: the old screen was only ${Math.round(r.gone * 100)}% away when it was cut`);
+        if (c.stall && r.gone < .97) bad.push(`${tag}, a ${c.stall} ms slow frame as the slide hurries: the old screen was only ${Math.round(r.gone * 100)}% away when it was cut`);
+        else if (c.direct && r.gone < .85) bad.push(`${tag}: the old screen was only ${Math.round(r.gone * 100)}% away when it was cut`);
         // the wait for the old screen is no longer than the way it still has to go (the phone: with the full
         // time whatever was left, the menu stood still for 5 to 8 frames before the card grew)
         if (c.direct) {
           const at = k => { const l = r.trace.split("\n").find(l => l.split("\t")[1] === k[0] && l.split("\t")[2].startsWith(k[1])); return l ? parseFloat(l) : NaN; };
-          const took = at(["nav", "the menu takes over"]) - at(["press", ""]), left = 1 - ((r.fr[Math.max(0, r.tap - 1)] || {}).x ?? 0), most = Math.max(Math.max(40, 90 * left) + 30, (c.hold || 0) + 60); // (or when the finger lifts, if that is later)
+          const took = at(["nav", "the menu takes over"]) - at(["press", ""]), left = 1 - ((r.fr[Math.max(0, r.tap - 1)] || {}).x ?? 0), most = Math.max(Math.max(40, 90 * left) + 30, (c.hold || 0) + 60) + (c.stall || 0); // (or when the finger lifts, if that is later)
           if (took > most) bad.push(`${tag}: the old screen had ${Math.round(left * 100)}% of its way to go at the tap, and the menu took over only ${Math.round(took)} ms after the press (at most ${Math.round(most)})`);
         }
         if (c.direct && fr.some(x => x.page)) bad.push(`${tag}: the plain menu page was drawn for ${fr.filter(x => x.page).length} frame(s) between the sliding screen and the growing one`);

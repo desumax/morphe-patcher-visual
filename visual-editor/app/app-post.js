@@ -129,7 +129,7 @@ if (INAPP) {
     void ed.offsetWidth; peek.hurried = true;
     // the rest of the way takes its share of HURRY_MS: a screen that is nearly gone does not leave the
     // menu standing still for the full time before the card grows (the phone: a pause of 5 to 8 frames)
-    peekTo(1, Math.max(HURRY_MIN, Math.round(HURRY_MS * (1 - peekGone()))), "cubic-bezier(.3, .7, .4, 1)", done, 4);
+    peekTo(1, Math.max(HURRY_MIN, Math.round(HURRY_MS * (1 - peekGone()))), "cubic-bezier(.3, .7, .4, 1)", done);
   };
   // the slide is over: the menu takes over, and a tap that waited for it (the click below) goes on at once,
   // in the same step, so the plain menu is not drawn in between
@@ -388,17 +388,27 @@ if (INAPP) {
     peek = null;
   };
   // from where the screen is to f, then done (the spring when it comes back, a quick glide when it leaves)
-  const peekTo = (f, ms, ease, done, spare = 20) => {
+  // The slide's own end is the signal that it is over (its transition ending), not a clock started beside
+  // it: on the phone a slow frame (46 to 75 ms) as the hurried slide began made the slide start late, the
+  // clock ran out first, and the last 4 to 9% of the old screen went in one step. The clock stays as a net,
+  // for a slide that never ends by itself; a slide with no way to go is over at once.
+  const peekTo = (f, ms, ease, done) => {
     __trace.mark("peek", `${f ? "slides away" : "springs back"} over ${ms} ms from ${peek.f.toFixed(2)}`);
     if (__trace.flag("nogrow")) ms = 0;
-    const t = `${ms}ms ${ease}`;
+    const t = `${ms}ms ${ease}`, still = !ms || Math.abs(peekGone() - f) < .004, p = peek;
     ed.style.transition = `transform ${t}, box-shadow ${t}`; pk.style.transition = `transform ${t}, opacity ${t}`;
-    peekDraw(f); peek.done = done;
-    peek.timer = setTimeout(() => {
+    peekDraw(f); p.done = done;
+    if (ed._peekEnd) ed.removeEventListener("transitionend", ed._peekEnd);
+    const over = () => {
+      if (peek !== p || !p.timer) return;
+      clearTimeout(p.timer); ed.removeEventListener("transitionend", ed._peekEnd); ed._peekEnd = null;
       // the slide is over while the finger that hurried it is still down: the menu takes over when it lifts
-      if (peek && peek.held) { peek.timer = 0; peek.wait = true; __trace.mark("peek", "over; the menu takes over when the finger lifts"); return; }
-      if (peek && peek.tap) { peek.timer = 0; peekOver(); } else done();
-    }, ms + spare);
+      if (p.held) { p.timer = 0; p.wait = true; __trace.mark("peek", "over; the menu takes over when the finger lifts"); return; }
+      if (p.tap) { p.timer = 0; peekOver(); } else done();
+    };
+    ed._peekEnd = e => { if (e.target === ed && e.propertyName === "transform") over(); };
+    ed.addEventListener("transitionend", ed._peekEnd);
+    p.timer = setTimeout(over, still ? 0 : ms + 150);
   };
   // The menu page under a Back swipe: the whole editor shrinks toward the finger with round corners (as
   // Android shows the screen it goes back to), and letting go leaves (leaveOut). Not while a restart waits:
