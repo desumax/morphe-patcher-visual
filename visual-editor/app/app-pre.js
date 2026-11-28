@@ -7,6 +7,91 @@ const INAPP = typeof window.MorpheApp !== "undefined";
 let LIVE = { values: {}, version: "" };
 if (INAPP) {
   document.documentElement.classList.add("inapp");
+  // The editor's flight recorder (Max, Nov 28: the main menu still flashed on the phone after a fix that
+  // passed every check in a desktop browser, so the cause is something only the phone has, and it has to be
+  // seen there). window.__trace keeps the last events of the page: every change between the menu page and a
+  // screen, every call from the app (Back, the Back gesture), presses, scroll bursts and slow frames, each
+  // with its time. The few marks cost nothing; watching every frame (start) only runs in a debug run:
+  //   adb shell setprop debug.morphe.ve 1   (the app then also allows chrome://inspect, WebEditorDialog)
+  // tools/device/navcheck.js reads it from the PC, next to a screen recording of the same moments.
+  //   __trace.dump()        the events as lines: time in ms, kind, text
+  //   __trace.flags({...})  switches one suspect off on the phone (see FLAGS)
+  //   BAD lines             a frame the page itself knows is wrong (the menu drawn over a screen)
+  window.__trace = (() => {
+    const MAX = 1500, buf = [], root = document.documentElement, T = () => Math.round(performance.now() * 10) / 10;
+    const mark = (kind, text) => { buf.push(T() + "\t" + kind + "\t" + (text == null ? "" : text)); if (buf.length > MAX) buf.splice(0, buf.length - MAX); };
+    // the suspects, each switched off by a class on <html> (styles below), kept for the next visits
+    const FLAGS = { nowc: "no will-change anywhere", nobf: "no blur and no filters", keep: "the menu and the screen each keep a layer of their own", noscn: "no live preview", nogrow: "no growth and no Back slide: screens change at once" };
+    let flags = {};
+    try { flags = JSON.parse(localStorage.getItem(LS + "-dbg") || "{}") || {}; } catch (e) { /* none */ }
+    const applyFlags = () => { for (const f in FLAGS) root.classList.toggle("dbg-" + f, !!flags[f]); };
+    applyFlags();
+    const st = document.createElement("style");
+    st.textContent = `html.dbg-nowc *, html.dbg-nowc *::before, html.dbg-nowc *::after { will-change: auto !important; }
+      html.dbg-nobf *, html.dbg-nobf *::before, html.dbg-nobf *::after { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; filter: none !important; }
+      html.dbg-keep .editor, html.dbg-keep #picker { will-change: transform, opacity !important; }
+      html.dbg-noscn #stage, html.dbg-noscn #canvas { visibility: hidden !important; }
+      #dbgSync { position: fixed; left: 0; top: 0; width: 24px; height: 12px; z-index: 99999; pointer-events: none; display: flex; }
+      #dbgSync i { flex: 1; }`;
+    document.head.appendChild(st);
+    let on = false, sync = null, last = "", lastT = 0, sent = 0, quietT = 0;
+    const short = s => { const x = /matrix\(([^)]+)\)/.exec(s); if (!x) return "-"; const a = x[1].split(",").map(Number); return a[0].toFixed(2) + "@" + Math.round(a[4]) + "," + Math.round(a[5]); };
+    // What the page believes is on screen, as a colour: the recording shows it beside what was really drawn.
+    //   blue: the menu page, green: a screen, red: a screen growing out of its card, yellow: a Back swipe
+    const belief = c => c.contains("cardgrow") ? "#f00" : c.contains("peekback") ? "#ff0" : c.contains("menupage") ? "#00f" : "#0f0";
+    const frame = () => {
+      if (!on) return;
+      const now = performance.now(), dt = lastT ? now - lastT : 0; lastT = now;
+      const ed = document.querySelector(".editor"), pk = document.getElementById("picker"), sc = document.getElementById("scroller"), c = root.classList;
+      if (ed && pk) {
+        const es = getComputedStyle(ed), ps = getComputedStyle(pk), at = document.elementFromPoint(innerWidth / 2, innerHeight * .55);
+        const cls = root.className.replace(/\b(inapp|theme-\S+|touch\S*|dbg-\S+)\b/g, "").replace(/\s+/g, " ").trim();
+        const s = `[${cls}] ed ${es.visibility[0]} o${(+es.opacity).toFixed(2)} ${short(es.transform)} z${es.zIndex}${ed._grow ? " grow:" + ed._grow.playState[0] : ""} | menu ${pk.classList.contains("open") ? "open" : "shut"} o${(+ps.opacity).toFixed(2)} ${short(ps.transform)} z${ps.zIndex}${pk._pop ? " pop" : ""} | top:${at ? (at.closest("#picker") ? "MENU" : at.closest(".editor") ? "screen" : at.id || String(at.className).split(" ")[0]) : "?"} | y${sc ? Math.round(sc.scrollTop) : 0}`;
+        if (s !== last) { mark("frame", s); last = s; }
+        // the menu drawn over a screen that is neither growing out of it nor being swiped away (search opened
+        // from the menu fades it out over the results on purpose)
+        if (!c.contains("cardgrow") && !c.contains("menupage") && !c.contains("peekback") && +ps.opacity > .02 && !document.getElementById("app").classList.contains("searching")) mark("BAD", "the menu is drawn over the screen (opacity " + (+ps.opacity).toFixed(2) + ")");
+        if (sync) { sync.firstChild.style.background = belief(c); sync.lastChild.style.background = sync.lastChild.style.background === "rgb(255, 255, 255)" ? "#000" : "#fff"; }
+      }
+      if (dt > 34) mark("slow", Math.round(dt) + " ms between two frames");
+      requestAnimationFrame(frame);
+    };
+    // to the app's log (adb logcat -s MorpheVE), once things have been still for half a second
+    const flush = () => { clearTimeout(quietT); quietT = setTimeout(() => { if (!on || typeof MorpheApp.trace !== "function") return; const out = buf.slice(Math.max(0, buf.length - (api.count - sent))); sent = api.count; try { MorpheApp.trace(out.join("\n")); } catch (e) { /* older app */ } }, 500); };
+    const api = {
+      count: 0, FLAGS,
+      get on() { return on; },
+      mark(kind, text) { api.count++; mark(kind, text); if (on) flush(); },
+      start() {
+        if (on) return; on = true; last = ""; lastT = 0;
+        if (!sync) { sync = document.createElement("div"); sync.id = "dbgSync"; sync.innerHTML = "<i></i><i></i>"; }
+        (document.body || root).appendChild(sync); mark("trace", "watching every frame; flags " + JSON.stringify(flags)); requestAnimationFrame(frame);
+      },
+      stop() { on = false; if (sync) sync.remove(); },
+      dump() { return buf.join("\n"); },
+      clear() { buf.length = 0; last = ""; },
+      flags(f) { if (f) { flags = Object.assign({}, flags, f); for (const k in flags) if (!flags[k] || !(k in FLAGS)) delete flags[k]; try { localStorage.setItem(LS + "-dbg", JSON.stringify(flags)); } catch (e) { /* none */ } applyFlags(); mark("flags", JSON.stringify(flags)); } return Object.assign({}, flags); },
+      flag: f => !!flags[f],
+    };
+    // every class change on <html> (menupage, cardgrow, peekback, peekreset, pickopen...)
+    let cls0 = null;
+    new MutationObserver(() => { const c = root.className.replace(/\b(inapp|theme-\S+|touch\S*|dbg-\S+)\b/g, "").replace(/\s+/g, " ").trim(); if (c !== cls0) { cls0 = c; api.mark("class", c || "(none)"); } }).observe(root, { attributes: true, attributeFilter: ["class"] });
+    // presses and taps, with what they landed on
+    const what = t => { const e = t && t.closest ? t.closest("[data-group], [data-sec], [data-row], button, .pick") : null; return e ? (e.dataset.group || e.dataset.sec || e.dataset.row || e.id || String(e.className).split(" ")[0]) : t && t.id || t && String(t.className || t.nodeName).split(" ")[0]; };
+    for (const ev of ["pointerdown", "pointerup", "pointercancel", "click"]) document.addEventListener(ev, e => api.mark(ev, `${what(e.target)} at ${Math.round(e.clientX)},${Math.round(e.clientY)}${e.isTrusted ? "" : " (made by the page)"}`), true);
+    // scroll bursts of the list: start, top speed, end
+    let burst = null;
+    document.addEventListener("scroll", e => {
+      const t = e.target; if (!t || t.id !== "scroller") return;
+      const now = performance.now(), y = t.scrollTop;
+      if (!burst) { burst = { y0: y, y, t: now, v: 0 }; api.mark("scroll", "starts at " + Math.round(y)); }
+      else { const v = Math.abs(y - burst.y) / Math.max(1, now - burst.t) * 1000; burst.v = Math.max(burst.v, v); burst.y = y; burst.t = now; }
+      clearTimeout(burst.end); burst.end = setTimeout(() => { api.mark("scroll", `ends at ${Math.round(burst.y)} (from ${Math.round(burst.y0)}, top speed ${Math.round(burst.v)} px/s)`); burst = null; }, 140);
+    }, true);
+    let dbg = false; try { dbg = typeof MorpheApp.debug === "function" && String(MorpheApp.debug()) === "1"; } catch (e) { /* older app */ }
+    if (dbg) (document.body ? api.start() : document.addEventListener("DOMContentLoaded", () => api.start()));
+    return api;
+  })();
   // Morphe could not give its values or its rows: go back to its regular list rather than show an
   // editor that would look right but save nothing, or one with no rows at all (the empty state is
   // only for the standalone preview).

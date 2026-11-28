@@ -102,8 +102,8 @@ if (INAPP) {
   // Whatever still moves toward the menu page reaches its end now. True when something did.
   const settle = () => {
     let did = false; const menu = $("picker");
-    if (peek && peek.leaving && peek.timer) { const done = peek.done; clearTimeout(peek.timer); peek.timer = 0; done(); did = true; } // the screen sliding away after a Back swipe
-    if (menuPage && menu._pop) { menu._pop.finish(); did = true; } // the menu growing out of the Back arrow
+    if (peek && peek.leaving && peek.timer) { const done = peek.done; clearTimeout(peek.timer); peek.timer = 0; __trace.mark("settle", "the Back slide ends at once"); done(); did = true; } // the screen sliding away after a Back swipe
+    if (menuPage && menu._pop) { __trace.mark("settle", "the menu's growth ends at once"); menu._pop.finish(); did = true; } // the menu growing out of the Back arrow
     return did;
   };
   const menuPart = x => (x && x.closest ? x.closest("#picker button, #picker [data-sec], #picker [data-group], #picker input, #picker a, #picker label") : null);
@@ -120,7 +120,7 @@ if (INAPP) {
     const was = resettled; resettled = false;
     if (was && e.isTrusted) {
       const real = menuPart(document.elementFromPoint(e.clientX, e.clientY));
-      if (real !== menuPart(e.target)) { e.stopPropagation(); e.preventDefault(); if (real) real.click(); return; }
+      if (real !== menuPart(e.target)) { __trace.mark("aim", real ? "the tap goes to what rests under the finger" : "nothing rests under the finger: the tap is dropped"); e.stopPropagation(); e.preventDefault(); if (real) real.click(); return; }
     }
     settle(); // (a click without a press: a key, a script)
     const c = menuPage && e.target.closest && e.target.closest("#picker .pick");
@@ -133,6 +133,7 @@ if (INAPP) {
     if ($("picker")._pop) $("picker")._pop.finish(); // and so is a menu still growing out of the Back arrow
     // the card just tapped, before the menu goes: its screen grows out of it (cardGrow)
     const tap = !on && menuPage && opened && performance.now() - opened.t < 1000 && opened;
+    __trace.mark("nav", on ? `the menu takes over${src ? " (grows out of " + (src.id || "a button") + ")" : src === null ? " (already in place)" : ""}` : menuPage ? `the menu is left for ${section}${tap ? ", growing out of its card" : " WITHOUT a card to grow from"}` : "the menu is closed (it was not the page)");
     opened = null;
     menuPage = on;
     document.documentElement.classList.toggle("menupage", on);
@@ -149,7 +150,7 @@ if (INAPP) {
   // still underneath. Going back stays the Back swipe (or the arrow).
   function cardGrow(r, radius) {
     const ed = document.querySelector(".editor"), root = document.documentElement;
-    if (GLIDE_REDUCED.matches || !r || r.width < 8) return;
+    if (GLIDE_REDUCED.matches || !r || r.width < 8 || __trace.flag("nogrow")) { quiet(); __trace.mark("grow", "none (reduced motion, no card, or switched off): the screen is in place at once"); return; }
     if (ed._grow) ed._grow.cancel();
     root.classList.add("cardgrow");
     // Max, Nov 26 evening: the top two cards began their growth at the top edge of the menu, not at their
@@ -170,11 +171,13 @@ if (INAPP) {
     // Max, Nov 26 (every card: "animates open and then pops/flashes"). The new screen is drawn in the same
     // moment, so the first frame came late and the growth was already halfway (46% -> 82% in one frame):
     // it now waits, as the card, until the first frame is drawn and starts from there.
-    a.pause(); requestAnimationFrame(() => requestAnimationFrame(() => { if (ed._grow === a) a.play(); }));
+    __trace.mark("grow", `waits as the card at ${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.width)}x${Math.round(r.height)}`);
+    a.pause(); requestAnimationFrame(() => requestAnimationFrame(() => { if (ed._grow === a) { a.play(); __trace.mark("grow", "plays"); } }));
     // And at the end the menu under it (closed, but held in place while the screen grew) faded out over
     // the screen for 200 ms. It goes at once instead, the way the Back swipe puts it away (peekreset).
     const end = () => {
       if (ed._grow !== a) return; ed._grow = null; ed.style.transformOrigin = "";
+      __trace.mark("grow", a.playState === "finished" ? "ended" : "stopped early at " + Math.round(a.currentTime || 0) + " ms");
       quiet(); root.classList.remove("cardgrow");
     };
     a.onfinish = end; a.oncancel = end; ed._growEnd = end; // (stopGrow ends it early: Back, or another motion, while it grows)
@@ -329,6 +332,8 @@ if (INAPP) {
   };
   // from where the screen is to f, then done (the spring when it comes back, a quick glide when it leaves)
   const peekTo = (f, ms, ease, done) => {
+    __trace.mark("peek", `${f ? "slides away" : "springs back"} over ${ms} ms from ${peek.f.toFixed(2)}`);
+    if (__trace.flag("nogrow")) ms = 0;
     const t = `${ms}ms ${ease}`;
     ed.style.transition = `transform ${t}, box-shadow ${t}`; pk.style.transition = `transform ${t}, opacity ${t}`;
     peekDraw(f); peek.done = done; peek.timer = setTimeout(done, ms + 20);
@@ -381,6 +386,17 @@ if (INAPP) {
     peek.leaving = true; // from here the menu is the page: a press ends the slide at once (settle)
     peekTo(1, Math.round(140 + 160 * left), "cubic-bezier(.2, .8, .3, 1)", () => { peekEnd(); setMenu(true, null); });
   };
+  // every call from the app is noted when it arrives (the Back gesture's progress only once per gesture)
+  let steps = 0;
+  for (const name of ["morpheBack", "morpheBackStart", "morpheBackCancel", "morpheBackProgress", "morpheEnter", "morpheReloadValues", "morpheNativeDialog", "morpheNativeDialogClosed"]) {
+    const real = window[name]; if (typeof real !== "function") continue;
+    window[name] = function (...a) {
+      if (name === "morpheBackStart") steps = 0;
+      if (name !== "morpheBackProgress") __trace.mark("java", `${name}(${a.map(x => typeof x === "number" ? Math.round(x * 100) / 100 : typeof x).join(", ")})`);
+      else if (!steps++) __trace.mark("java", "morpheBackProgress (the first of this gesture)");
+      return real.apply(this, a);
+    };
+  }
   // the page's own edge swipe (where the system doesn't take the edge)
   (() => {
     let sw = null;
