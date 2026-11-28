@@ -6,6 +6,22 @@ Versions carry no "-" suffix: Manager treats those as prereleases and leaves the
 The patcher engine's own changelog is in docs/PATCHER-CHANGELOG.md.
 
 
+# [0.1.19](https://github.com/desumax/morphe-patcher-visual/compare/v0.1.18...v0.1.19) (2026-11-28)
+
+
+### Features
+
+* **YouTube - Visual settings editor:** Morphe's questions (Spoof video streams, Change form factor) and simple dialogs (such as Videos hidden) open in the editor's design instead of a white box
+* **YouTube - Visual settings editor:** Ambient mode and comments previews follow Morphe's code
+
+
+### Bug Fixes
+
+* **YouTube - Visual settings editor:** A card opened right after going back grows from its card, and the main menu no longer flashes over it
+* **YouTube - Visual settings editor:** The locked sub-settings pill no longer blinks
+* **YouTube - Visual settings editor:** Toggle colour glides melt into the resting pill instead of snapping at the end
+
+
 # [0.1.18](https://github.com/desumax/morphe-patcher-visual/compare/v0.1.17...v0.1.18) (2026-11-28)
 
 
