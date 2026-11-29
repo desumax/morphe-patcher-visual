@@ -140,7 +140,7 @@
 .canvas .cap .st.on { background: rgba(144,216,137,.2); color: var(--m-success); }
 .canvas:has(> .foot:not(:empty)) { padding-bottom: 28px; }
 .canvas .foot { position: absolute; bottom: 8px; left: 10px; right: 10px; text-align: center; font-size: calc(11.5px * var(--tx, 1)); color: #ccc; }
-.zones { position: absolute; inset: 0; pointer-events: none; z-index: 29; transition: opacity .35s var(--ease); }
+.zones { position: absolute; inset: 0; pointer-events: none; z-index: 29; transition: opacity .6s ease-in-out; } /* ZONE_FADE_MS */
 .zones.out { opacity: 0; }
 .zones i.zoff { background: rgba(255,255,255,.04); border-color: rgba(255,255,255,.25); }
 .zones.lab i { display: grid; place-items: center; }
@@ -163,7 +163,7 @@
 @property --cut7 { syntax: "<length>"; inherits: false; initial-value: 0px; }
 @property --fade7 { syntax: "<length>"; inherits: false; initial-value: 0px; }
 .dev.crop7 { transition: width .5s var(--ease), height .5s var(--ease), transform .5s var(--ease), scale .5s var(--ease), --cut7 .5s var(--ease), --fade7 .5s var(--ease); }
-.dev.crop7.port { --cut7: 44px; --fade7: 26px; }
+.dev.crop7.port { --cut7: 44px; --fade7: 12px; }
 .dev.ctop7 { margin-bottom: calc(-1 * var(--cut7)); -webkit-mask-image: linear-gradient(#000 calc(100% - var(--cut7) - var(--fade7)), transparent calc(100% - var(--cut7))); mask-image: linear-gradient(#000 calc(100% - var(--cut7) - var(--fade7)), transparent calc(100% - var(--cut7))); }
 .dev.cbot7 { margin-top: calc(-1 * var(--cut7)); -webkit-mask-image: linear-gradient(transparent var(--cut7), #000 calc(var(--cut7) + var(--fade7))); mask-image: linear-gradient(transparent var(--cut7), #000 calc(var(--cut7) + var(--fade7))); }
 .canvas .prog { position: absolute; left: 0; bottom: 0; height: 2px; background: var(--m-primary); width: 100%; transform: scaleX(0); transform-origin: 0 50%; }

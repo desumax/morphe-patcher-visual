@@ -398,11 +398,11 @@ scen("feed", "post_buttons_layout", (box, v) => {
 scen("feed", "post_image_download", (box, on) => {
   situation("A community post with an image");
   const act = (n, cls = "") => `<span class="${cls}" style="display:grid;place-items:center;width:13px;height:11px;border-radius:5px;background:#272727;flex:none">${ico7(n, 7)}</span>`;
-  box.innerHTML = device("port", pageRows(`<div style="display:flex;gap:4px;align-items:center"><span style="width:12px;height:12px;border-radius:50%;background:${AV[3]}"></span><b style="font-size:7px;flex:1">Pocket Science</b>${ico7("more", 8)}</div><div style="font-size:6.5px">Frost patterns this morning ❄️</div><div style="height:56px;border-radius:4px;background:${ART[0]}"></div><div style="display:flex;gap:4px;align-items:center">${act("like")}${act("dislike")}${act("comment")}<span style="flex:1"></span>${on ? act("dl", "pd7 new7") : ""}${act("share")}</div>`));
+  box.innerHTML = device("port", pageRows(`<div style="display:flex;gap:4px;align-items:center"><span style="width:12px;height:12px;border-radius:50%;background:${AV[3]}"></span><b style="font-size:7px;flex:1">Pocket Science</b>${ico7("more", 8)}</div><div style="font-size:6.5px">Frost patterns this morning ❄️</div><div style="height:38px;border-radius:4px;background:${ART[0]}"></div><div style="display:flex;gap:4px;align-items:center">${act("like")}${act("dislike")}${act("comment")}<span style="flex:1"></span>${on ? act("dl", "pd7 new7") : ""}${act("share")}</div>`));
   const dev = box.querySelector(".dev"), f = box.querySelector("#scFinger");
-  if (!on) { toast7(dev, "No way to save the image", "82%"); return "Images in posts can't be saved (stock)"; }
+  if (!on) { toast7(dev, "No way to save the image", "56%"); return "Images in posts can't be saved (stock)"; }
   at(700, () => fingerOn(dev, f, dev.querySelector(".pd7"))); at(1050, () => tapF(f));
-  at(1350, () => { f.classList.remove("show"); toast7(dev, "Saved to Pictures", "82%"); });
+  at(1350, () => { f.classList.remove("show"); toast7(dev, "Saved to Pictures", "56%"); });
   return "A download button next to Share saves the image";
 });
 // Morphe: "Adds a flyout menu item to translate content creator posts" (the story used to draw a link under the post).
@@ -901,7 +901,7 @@ hidePage("shorts", "hide_shorts_search_suggestions", "A Short", `<div style="pos
 // ShortsAutoplayPatch: the setting decides only while the Short plays in a picture-in-picture window; at its end
 // On plays the next Short, Off plays the same one again (repeat)
 scen("shorts", "shorts_autoplay_background", (box, on) => {
-  box.innerHTML = device("port", `<div style="position:absolute;inset:0;background:#222;padding:6px;display:grid;gap:4px;align-content:start">${[0, 1, 2].map(() => bar7(80, "#333", 5)).join("")}</div><div class="pip7" style="position:absolute;right:6px;bottom:22px;width:34px;height:58px;border-radius:4px;overflow:hidden;background:${ART[5]};box-shadow:0 3px 8px rgba(0,0,0,.6);transition:background .3s"><i class="pb7" style="position:absolute;left:0;bottom:0;height:2px;width:0;background:#ff0033"></i></div>`);
+  box.innerHTML = device("port", `<div style="position:absolute;inset:0;background:#222;padding:6px;display:grid;gap:4px;align-content:start">${[0, 1, 2].map(() => bar7(80, "#333", 5)).join("")}</div><div class="pip7 show7" style="position:absolute;right:6px;bottom:22px;width:34px;height:58px;border-radius:4px;overflow:hidden;background:${ART[5]};box-shadow:0 3px 8px rgba(0,0,0,.6);transition:background .3s"><i class="pb7" style="position:absolute;left:0;bottom:0;height:2px;width:0;background:#ff0033"></i></div>`);
   const dev = box.querySelector(".dev"), pip = dev.querySelector(".pip7"), pb = dev.querySelector(".pb7");
   at(100, () => { pb.style.transition = "width 1.1s linear"; pb.style.width = "100%"; });
   at(1300, () => { pb.style.transition = "none"; pb.style.width = "0"; if (on) pip.style.background = ART[6]; else pip.insertAdjacentHTML("beforeend", `<span class="lp7" style="position:absolute;inset:0;margin:auto;width:14px;height:14px;border-radius:50%;background:rgba(0,0,0,.6);display:grid;place-items:center">${ico7("loop", 9)}</span>`); });
@@ -936,8 +936,11 @@ scen("shorts", "skip_live_shorts", (box, on) => {
   const dev = box.querySelector(".dev"), f = box.querySelector("#scFinger"); const W = dev.clientWidth, H = dev.clientHeight;
   // the LIVE badge is part of the live Short: it slides in with it
   const live = `<span style="position:absolute;left:5px;top:8px;background:#cc0000;font-size:6px;padding:0 3px;border-radius:2px">LIVE</span>`;
-  at(400, () => fingerTo(f, W * .5, H * .7)); at(600, () => { fingerTo(f, W * .5, H * .25, 400); swipeShort7(dev, on ? ART[6] : ART[0], 400, on ? "" : live); });
-  at(1100, () => { f.classList.remove("show"); if (on) toast7(dev, "Live Short skipped", "50%"); });
+  // Morphe (SkipLiveShortsPatch) shows nothing when it skips: the live Short comes in on both phones, and On it
+  // moves on to the next Short by itself a moment later (second pass, Nov 29: the "skipped" toast was invented)
+  at(400, () => fingerTo(f, W * .5, H * .7)); at(600, () => { fingerTo(f, W * .5, H * .25, 400); swipeShort7(dev, ART[0], 400, live); });
+  at(1100, () => f.classList.remove("show"));
+  if (on) at(1500, () => swipeShort7(dev, ART[6], 400, ""));
   return on ? "Live streams in the Shorts feed are skipped" : "Live streams show up between Shorts (stock)";
 });
 // Morphe (QuickActionsMarginPatch): the quick actions container under the fullscreen seekbar gets a top

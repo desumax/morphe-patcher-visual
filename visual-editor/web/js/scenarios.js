@@ -30,13 +30,13 @@ const duo7 = (left, right, sides = [[false, "Off"], [true, "On"]]) => `<div clas
 // The stories are listed here, by setting, not at each story: one list, one place to add or take out.
 // Not for stories that turn the phone with turn() / turnTo() (their slot is sized for the whole phone);
 // rotate() is fine.
-const CROP_CUT = 44, CROP_FADE = 26; // the same lengths as --cut7 and --fade7 in preview.css
+const CROP_CUT = 44, CROP_FADE = 12; // the same lengths as --cut7 and --fade7 in preview.css
 // a story whose phone keeps more of its lower half: a shorter cut (Max, Nov 28: Remove viewer discretion
 // dialog, its messages even lower, under the dialog)
 const CROP_CUT_OF = { morphe_remove_viewer_discretion_dialog: 20 };
 const cropCut = dev => (dev && +dev.dataset.cut) || CROP_CUT;
 const CROP7 = {};
-("hide_album_cards hide_artist_cards hide_channel_buttons hide_get_premium_button hide_handle hide_help_feedback_menu "
+("hide_artist_cards hide_channel_buttons hide_get_premium_button hide_handle hide_help_feedback_menu "
   + "hide_history_shelf hide_image_shelf hide_invite_to_message_card hide_notifications_menu_header hide_latest_videos_button "
   + "hide_notify_me_button hide_search_term_thumbnails hide_show_more_button hide_subscribed_channels_bar "
   + "hide_subscribed_channels_bar_names hide_unavailable_videos_hidden_banner hide_web_search_results hide_you_may_like_section "
@@ -48,7 +48,7 @@ const CROP7 = {};
   + "fix_status_bar_layout spoof_app_version theme_color_change_foreground custom_filter bypass_ambient_mode_restrictions "
   + "enhanced_ambient_mode_dim_while_scrolling fix_transcript minimal_comments_button sanitize_comments_highlighted_search_links "
   + "hide_shorts_channel hide_shorts_history hide_shorts_notifications hide_shorts_search hide_shorts_subscriptions "
-  + "hide_shorts_live_preview shorts_autoplay_background shorts_disable_background_playback shorts_remember_playback_speed "
+  + "hide_shorts_live_preview shorts_disable_background_playback shorts_remember_playback_speed "
   + "skip_live_shorts autoplay_control disable_playlist_autoplay do_not_remember_loop_video "
   + "seek_notification_media_prev_next force_original_audio remember_live_stream_position video_delay_bluetooth_only "
   + "disable_playback_speed_music shorts_quality_default_mobile shorts_quality_default_wifi remember_playback_speed_last_selected "
@@ -498,10 +498,11 @@ scen("seekbar", "disable_haptic_feedback_zoom", haptic("Pinch to zoom snaps to f
 
 // SwipeControlsOverlayLayout.onEnterSwipeSession: one buzz when a swipe starts, from the hold that engages it
 // (PressToSwipeController.onLongPress, "Press to swipe"); the level steps themselves never buzz
+// the level bar starts right of the buzz pill (left 7, 26 wide), so the two never overlap (Max, Nov 29)
 scen("fullscreen", "swipe_haptic_feedback", (box, on) => {
   box.innerHTML = device("land", `${miniVideo(6)}`);
   const dev = box.querySelector(".dev"), f = box.querySelector("#scFinger"); const W = dev.clientWidth, H = dev.clientHeight;
-  dev.insertAdjacentHTML("beforeend", `<div class="lvl7" style="position:absolute;left:8px;top:18%;bottom:18%;width:6px;display:grid;grid-template-rows:repeat(4,1fr);gap:2px;opacity:0;transition:opacity .2s">${[3, 2, 1, 0].map(i => `<i data-s="${i}" style="position:relative;border-radius:2px;background:#ffffff33;transition:background .15s"></i>`).join("")}</div>`);
+  dev.insertAdjacentHTML("beforeend", `<div class="lvl7" style="position:absolute;left:40px;top:18%;bottom:18%;width:6px;display:grid;grid-template-rows:repeat(4,1fr);gap:2px;opacity:0;transition:opacity .2s">${[3, 2, 1, 0].map(i => `<i data-s="${i}" style="position:relative;border-radius:2px;background:#ffffff33;transition:background .15s"></i>`).join("")}</div>`);
   at(100, () => { fingerTo(f, W * .82, H * .8); f.classList.add("hold"); });
   at(700, () => { buzz(dev, on); dev.querySelector(".lvl7").style.opacity = 1; });
   at(900, () => { f.classList.remove("hold"); fingerTo(f, W * .82, H * .2, 1200); });
@@ -582,7 +583,7 @@ scen("seekbar", "disable_chapter_skip_double_tap", (box, disabled) => {
   box.innerHTML = device("land", `${miniVideo(3)}${miniSeek(30, [45, 70])}`);
   const dev = box.querySelector(".dev"), f = box.querySelector("#scFinger"); const W = dev.clientWidth, H = dev.clientHeight;
   const f2 = f.cloneNode(true); f2.removeAttribute("id"); dev.appendChild(f2);
-  at(100, () => { fingerTo(f, W * .74, H * .4); fingerTo(f2, W * .86, H * .52); }); at(350, () => { tapF(f); tapF(f2); }); at(550, () => { tapF(f); tapF(f2); });
+  at(100, () => { fingerTo(f, W * .14, H * .46); fingerTo(f2, W * .86, H * .46); }); // one finger on each side of the screen (Max, Nov 29) at(350, () => { tapF(f); tapF(f2); }); at(550, () => { tapF(f); tapF(f2); });
   at(700, () => { dev.querySelector(".mp").style.width = disabled ? "35%" : "45%"; dev.insertAdjacentHTML("beforeend", `<div class="toastin" style="top:8px">${disabled ? "+10 seconds" : "Next chapter ▸"}</div>`); });
   at(1500, () => { f.classList.remove("show"); f2.classList.remove("show"); });
   return "";
@@ -886,7 +887,8 @@ scen("sponsorblock", "sb_auto_hide_skip_button", (box, on) => {
   situation("Inside a segment");
   box.innerHTML = device("land", `${miniVideo(2)}<div class="sk" style="position:absolute;right:8px;bottom:22px;font-size:9px;background:rgba(0,0,0,.75);border:1px solid #666;border-radius:9px;padding:2px 7px;transition:opacity .4s">Skip sponsor ▸</div>`);
   const sk = box.querySelector(".sk");
-  if (on) at(1600, () => { sk.style.opacity = "0"; setFoot("The button fades after the set duration"); });
+  // Morphe hides it after the set time (FOUR_SECONDS by default): it stays up a while on both phones first
+  if (on) at(2800, () => { sk.style.opacity = "0"; });
   return on ? "The Skip button shows, then fades" : "The Skip button stays for the whole segment";
 });
 
@@ -1367,14 +1369,30 @@ scen("nav", "disable_auto_hide_navigation_bar", (box, on) => {
   at(300, () => { box.querySelector(".feedscroll").style.transform = "translateY(-90px)"; if (!on) box.querySelector(".nb").style.transform = "translateY(100%)"; });
   return on ? "The navigation bar stays while scrolling" : "The navigation bar slides away while scrolling";
 });
-// NavigationBarPatch.useAnimatedNavigationButtons: YouTube's animated navigation tabs, the bar's own icons (the
-// tapped tab's icon springs into its filled form); the page itself changes the same way either way
+// NavigationBarPatch.useAnimatedNavigationButtons turns on YouTube's own flag 45680008 ("animated navigation
+// tabs"; summary: animates transitions when switching between tabs). Morphe draws nothing itself: On, YouTube
+// plays its tab switch, the tapped icon springs into its filled form with a soft ring and the new page eases
+// in; Off, the icon and page swap on the spot. Max (Nov 29): the two sides looked the same, so both changes
+// are drawn big enough to see (icon pop, ring, page slide) and Off swaps in a single frame.
 scen("nav", "navigation_bar_animations", (box, on) => {
-  box.innerHTML = device("port", `<div class="pg" style="position:absolute;inset:0 0 16px 0;background:${ART[1]}"></div>${nav7()}`);
-  const dev = box.querySelector(".dev"), f = box.querySelector("#scFinger"), pg = box.querySelector(".pg"); const W = dev.clientWidth, H = dev.clientHeight;
-  const bar = [...dev.querySelectorAll("div")].find(d => d.style.height === "16px" && d.style.bottom === "0px"), sh = bar && bar.querySelectorAll("svg")[1];
+  const feed = [0, 1, 2].map(i => `<div style="height:38px;margin:5px;background:${ART[i]};border-radius:4px"></div>`).join("");
+  box.innerHTML = device("port", `<div class="pg" style="position:absolute;inset:0 0 16px 0;background:#0f0f0f;overflow:hidden">${feed}</div>`
+    + `<div class="pg2" style="position:absolute;inset:0 0 16px 0;background:${ART[5]};opacity:0"></div>` + nav7());
+  const dev = box.querySelector(".dev"), f = box.querySelector("#scFinger"), pg2 = box.querySelector(".pg2"); const W = dev.clientWidth, H = dev.clientHeight;
+  const bar = [...dev.querySelectorAll("div")].find(d => d.style.height === "16px" && d.style.bottom === "0px"), icons = bar ? [...bar.children] : [], home = icons[0], sh = icons[1];
+  if (home) home.style.opacity = 1; if (sh) sh.style.opacity = .55;
   at(150, () => fingerTo(f, W * .3, H - 8)); at(400, () => tapF(f));
-  at(450, () => { pg.style.background = ART[5]; if (!sh) return; sh.style.fill = "#ff0033"; if (!on) return; sh.style.transition = "transform .26s cubic-bezier(.3,1.6,.6,1)"; sh.style.transform = "scale(1.45) rotate(-12deg)"; later(() => { sh.style.transform = "scale(1)"; }, 280); });
+  at(450, () => {
+    if (!sh) return;
+    if (!on) { pg2.style.opacity = 1; home.style.opacity = .55; sh.style.opacity = 1; return; }
+    pg2.style.transform = "translateY(14px)"; void pg2.offsetWidth;
+    pg2.style.transition = "opacity .32s var(--ease), transform .38s var(--spring)"; pg2.style.opacity = 1; pg2.style.transform = "none";
+    home.style.transition = "opacity .25s"; home.style.opacity = .55;
+    const r = sh.getBoundingClientRect(), d = dev.getBoundingClientRect(), k = devScale(dev);
+    dev.insertAdjacentHTML("beforeend", `<i class="nr7" style="position:absolute;left:${(r.left + r.width / 2 - d.left) / k - 9}px;top:${(r.top + r.height / 2 - d.top) / k - 9}px;width:18px;height:18px;border-radius:50%;background:#ffffff40;scale:.2;opacity:1;transition:scale .4s var(--ease),opacity .4s"></i>`);
+    const ring = dev.querySelector(".nr7"); void ring.offsetWidth; ring.style.scale = "1.4"; ring.style.opacity = "0";
+    sh.animate([{ transform: "scale(.6)", opacity: .55 }, { transform: "scale(1.5) rotate(-10deg)", opacity: 1, offset: .45 }, { transform: "scale(1)", opacity: 1 }], { duration: 420, easing: "ease-out", fill: "forwards" });
+  });
   return "";
 });
 // four plays per loop instead of two (Max, Nov 25): a body under SC_TOTAL / (4 x 1.45), the story itself
@@ -1442,7 +1460,16 @@ scen("miniplayer", "miniplayer_swipe_up_expand", (box, on) => {
   box.innerHTML = device("port", pageRows(feed7(big7(3, "Building a tiny cabin") + row7(4, "Night train to Bodø"))) + `<div class="mb7" style="position:absolute;left:0;right:0;bottom:16px;height:18px;background:#212121;display:flex;gap:4px;align-items:center;padding:0 4px;transition:all .45s var(--ease);z-index:3"><div class="mbv7" style="width:28px;height:14px;border-radius:2px;background:${ART[3]};flex:none;transition:all .45s var(--ease)"></div><span style="flex:1;min-width:0;font-size:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Lo-fi beats</span>${ico7("pause", 8)}${ico7("close", 8)}</div>` + nav7());
   const dev = box.querySelector(".dev"), f = box.querySelector("#scFinger"), m = dev.querySelector(".mb7"), v = dev.querySelector(".mbv7"); const W = dev.clientWidth, H = dev.clientHeight;
   at(150, () => fingerTo(f, W * .5, H - 25)); at(400, () => fingerTo(f, W * .5, H * .3, 500));
-  at(800, () => { f.classList.remove("show"); if (on) { m.style.bottom = "0"; m.style.height = H + "px"; m.style.alignItems = "start"; m.style.padding = "0"; v.style.width = W + "px"; v.style.height = (W * 9 / 16) + "px"; v.style.borderRadius = "0"; } else m.style.bottom = (H - 30) + "px"; });
+  // the opened player is a whole watch page: title, channel row with Subscribe, action pills, the next videos
+  // (Max, Nov 29: the space under the video was an empty grey block)
+  const pill = t => `<span style="flex:none;padding:2px 5px;border-radius:7px;background:#272727;font-size:5.5px">${t}</span>`;
+  m.insertAdjacentHTML("beforeend", `<div class="wp7" style="position:absolute;left:0;right:0;top:${W * 9 / 16}px;padding:4px 5px;display:flex;flex-direction:column;gap:4px;opacity:0;transition:opacity .35s var(--ease) .2s">`
+    + `<div style="font-size:7px;font-weight:600;line-height:1.2">Lo-fi beats to build a cabin to</div><div style="font-size:5.5px;color:#aaa">1.2M views · 3 days ago</div>`
+    + `<div style="display:flex;gap:4px;align-items:center"><span style="width:12px;height:12px;border-radius:50%;background:${AV[2]};flex:none"></span><span style="font-size:6px;flex:1">Fjord Radio</span><span style="padding:2px 5px;border-radius:7px;background:#f1f1f1;color:#000;font-size:5.5px">Subscribe</span></div>`
+    + `<div style="display:flex;gap:3px;overflow:hidden">${pill("👍 48K")}${pill("Share")}${pill("Save")}${pill("Clip")}</div>`
+    + `<div style="height:22px;border-radius:4px;background:#272727;padding:3px 4px;font-size:5.5px;color:#aaa">Comments 312</div>`
+    + row7(4, "Night train to Bodø") + row7(5, "Rain on a tin roof") + `</div>`);
+  at(800, () => { f.classList.remove("show"); if (on) { m.style.bottom = "0"; m.style.height = H + "px"; m.style.alignItems = "start"; m.style.padding = "0"; m.style.background = "#0f0f0f"; [...m.children].forEach(c => { if (c !== v && !c.classList.contains("wp7")) c.style.display = "none"; }); m.querySelector(".wp7").style.opacity = 1; v.style.width = W + "px"; v.style.height = (W * 9 / 16) + "px"; v.style.borderRadius = "0"; } else m.style.bottom = (H - 30) + "px"; });
   return "";
 });
 

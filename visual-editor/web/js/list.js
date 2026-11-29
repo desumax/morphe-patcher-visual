@@ -684,7 +684,7 @@ function listChoices(k, dis) {
   const names = listNames(k), items = listItems(k);
   const all = [...names, ...items.filter(t => !names.includes(t)), ...(lchOff[k] || []).filter(t => !names.includes(t) && !items.includes(t))];
   const tog = (t, on) => design === "clean"
-    ? `<button class="lt7" role="switch" data-lch="${esc(t)}" aria-checked="${on}" data-at="${on ? "l" : "r"}" data-tone="${on ? "neg" : "pos"}" ${dis} aria-label="${esc(t)}: ${on ? "Hide" : "Show"}"><i></i><span>Hide</span><span>Show</span></button>`
+    ? `<button class="lt7" role="switch" data-lch="${esc(t)}" aria-checked="${on}" data-at="${on ? "l" : "r"}" data-tone="${on ? "neg" : "pos"}" ${dis} aria-label="${esc(t)}: ${on ? "Hide" : "Show"}"><i></i><span>Hide</span><span>Show</span>${lensWords("Hide", "Show")}</button>`
     : `<button class="sw" role="switch" data-lch="${esc(t)}" aria-checked="${on}" ${dis} aria-label="Hide ${esc(t)}"></button>`;
   // long names (menu items) one to a line, so they are read whole instead of cut (Max, Nov 29)
   const one = all.reduce((n, t) => n + t.length, 0) / Math.max(1, all.length) > 12;
@@ -1126,7 +1126,7 @@ function rowTitle(k) {
   if (FAMILY[k]) return AREA_OVER[k] || areaTitle(shownTitle(k), FAMILY[k]);
   // a sub-setting Morphe titles like the switch it sits under ("Library / You bottom menu filter" twice, once
   // as "Enable ..."): it holds what the switch filters, so it is called that (Max, Nov 29: titles repeated)
-  const up = DIRECT_PARENT[k]; if (up && !FAMILY[up] && shownTitle(up) === shownTitle(k)) return listNames(k) ? "Items" : "Filter";
+  const up = DIRECT_PARENT[k]; if (up && !FAMILY[up] && shownTitle(up) === shownTitle(k)) return listNames(k) ? "" : "Filter"; // the toggles under it need no title of their own (Max, Nov 29: remove "Items")
   const pw = DIRECT_PARENT[k] && compactWord(DIRECT_PARENT[k]); if (pw) return dropWord(shownTitle(k), pw);
   const w = compactWord(k); return w ? withWord(shownTitle(k), w) : shownTitle(k);
 }
@@ -1189,7 +1189,20 @@ function rowHTML(k, live) {
 const twinTitled = k => { const p = PREF[k]; return !!p && !!p.categoryTitle && Object.values(PREF).some(q => q !== p && q.subScreen === p.subScreen && q.categoryTitle && q.categoryTitle !== p.categoryTitle && q.title === p.title); };
 // (Shorts' "Hide in Home feed & related videos" sits in Feed > Home, away from the other Shorts places: it says "Shorts")
 const OVER_AWAY = { morphe_hide_shorts_home: "Shorts" };
-const overOf = k => OVER_AWAY[k] || (/^(hide|show) in /i.test(title(k)) && PREF[k] && PREF[k].subScreenTitle ? PREF[k].subScreenTitle : twinTitled(k) ? PREF[k].categoryTitle : "");
+// Rows of two Morphe sub-screens with the same title on one editor screen ("Hide Create button" in Navigation bar
+// and again in Toolbar: Max, Nov 29, "I don't understand") carry their sub-screen's title, so each says which bar
+// (compared by the title the row shows, so "Show Search button" and "Hide Search button" count as one; a row
+// whose title already names its sub-screen needs no caption; worked out once per design)
+let subTwins = null, subTwinsOf = "";
+const subTwin = k => {
+  if (!subTwins || subTwinsOf !== design) {
+    subTwinsOf = design; subTwins = new Set(); const by = {};
+    for (const q of Object.keys(PREF)) { const p = PREF[q]; if (!p.subScreen || !p.subScreenTitle || FAMILY[q]) continue; const id = p.screen + "|" + rowTitle(q).toLowerCase(); (by[id] = by[id] || []).push(q); }
+    for (const ks of Object.values(by)) if (new Set(ks.map(q => PREF[q].subScreen)).size > 1) ks.forEach(q => { if (!rowTitle(q).toLowerCase().includes(PREF[q].subScreenTitle.toLowerCase())) subTwins.add(q); });
+  }
+  return subTwins.has(k);
+};
+const overOf = k => OVER_AWAY[k] || (/^(hide|show) in /i.test(title(k)) && PREF[k] && PREF[k].subScreenTitle ? PREF[k].subScreenTitle : twinTitled(k) ? PREF[k].categoryTitle : subTwin(k) ? PREF[k].subScreenTitle : "");
 function shareCards(cards) {
   const keyOf = t => { const r = /^<div class="row[^"]*" data-row="([^"]+)"/.exec(t); return r ? r[1] : null; };
   const out = [];
@@ -1796,6 +1809,22 @@ function glideRun(box, f, t, o) {
     }
   }
   if (!anims.length) { if (o.done) o.done(false); return; }
+  // a two-way toggle's glass lens (its own copy of the words, glass.css .lz7) rides with the moving colour on the
+  // same frames, its words held in place, so the words bend at the colour's edges all the way across
+  const lz = box.querySelector(":scope > .lz7"), lzi = lz && lz.firstElementChild;
+  if (lzi && lz.offsetWidth) {
+    // the lens's middle follows the colour's middle: the blobs' centre weighted by their size and opacity, which
+    // moves smoothly as blobs grow, split and melt (following the biggest blob jumped when another overtook it)
+    let cx = f.x + f.w / 2; const x0 = lz.offsetLeft, lw = lz.offsetWidth;
+    const dx = frames.map(fr => { let m = 0, sx = 0; fr.forEach(q => { const a = Math.max(0, q.w) * Math.max(0, q.h) * (q.o ?? 1); m += a; sx += a * (q.x + q.w / 2); }); if (m > 1) cx = sx / m; return (cx - lw / 2 - x0).toFixed(2); });
+    // it is seen only on the way (Max: the words warp "during transitions"): it melts away over the landing, so
+    // the resting words are never bent and nothing changes when the glide hands over
+    // (a toggle redrawn by its tap gets its filter a frame or two in: glass with lenses is enough to show it)
+    const lensGlide = theme === "glass" && +($("phone").dataset.gt || 0) >= 1;
+    const fadeFrom = Math.max(1, last - Math.round(GLIDE_LAND / STEP)), lensOp = j => j <= fadeFrom ? 1 : Math.max(0, 1 - (j - fadeFrom) / (last - fadeFrom));
+    anims.push(lz.animate(dx.map((d, j) => ({ transform: `translateX(${d}px)`, opacity: lensGlide ? lensOp(j) : 0 })), { duration: last * STEP, easing: "linear" }));
+    anims.push(lzi.animate(dx.map(d => ({ transform: `translateX(${-d}px)` })), { duration: last * STEP, easing: "linear" }));
+  }
   // the landing (GLIDE_LAND): it starts once the colour covers its resting place for good, and no earlier
   // than GLIDE_LAND ms before the end. Its first third brings the copy in under the still opaque colour (only
   // an outer shadow of the part shows), the rest fades the moving colour out. A see-through colour keeps the
@@ -1846,7 +1875,7 @@ function glideRun(box, f, t, o) {
     // event runs just before the frame's rAF callbacks, so a "transitions off until the next rAF" in done
     // was undone before the style was worked out, and a glass tab faded from see-through grey to white
     // (and its label from light to dark) after the colour had landed: settled() works the style out at once.
-    settled([...box.children].filter(c => c !== layer && c !== settle), () => { if (o.done) o.done(false); box.classList.remove("gliding", "glanding"); if (g.to) g.to.classList.remove("glto"); path.forEach(c => c.classList.remove("gpath")); });
+    settled([...box.children].filter(c => c !== layer && c !== settle && !c.classList.contains("lz7")), () => { /* the glass lens melts away on its own fade */ if (o.done) o.done(false); box.classList.remove("gliding", "glanding"); if (g.to) g.to.classList.remove("glto"); path.forEach(c => c.classList.remove("gpath")); });
     if (box._handoff) box._handoff.remove();
     // landed: the moving colour is gone and the copy looks exactly like the part now drawn under it
     if (settle) { layer.remove(); settle.remove(); return; }

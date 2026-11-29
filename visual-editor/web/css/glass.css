@@ -185,15 +185,18 @@ html:not(.touchwait) .theme-glass .group > .row:active, html:not(.touchwait) .th
 .theme-glass .tut .tlist.sel { background-color: rgba(150,195,255,.18); }
 /* ---------- end of Glass ---------- */
 
-/* The lens over the words (layout.js LENS_ROLES, --lens7): a clear layer with the thumb's shape and motion, over
-   the toggle's words and the wheel's numbers, so they bend and lift at its edges as the thumb passes over them
-   and while a number turns through the band. It has no paint of its own; without a lens (Light, Flat) it is nothing. */
-.theme-glass .lt7::after { content: ""; position: absolute; z-index: 1; top: 2px; bottom: 2px; left: 2px; width: calc(50% - 2px); border-radius: 999px; pointer-events: none;
-  -webkit-backdrop-filter: var(--lens7, none); backdrop-filter: var(--lens7, none);
-  transition: transform var(--spring-dur-l) var(--spring), width var(--spring-dur) var(--spring); }
-.theme-glass .lt7[data-at="r"]::after { transform: translateX(100%); }
-html:not(.touchwait) .theme-glass .lt7:active::after { width: calc(50% + 4px); }
-html:not(.touchwait) .theme-glass .lt7[data-at="r"]:active::after { transform: translateX(calc(100% - 12px)); }
-.theme-glass .lt7.still::after { transition: none; }
-.theme-glass .wheel::after { content: ""; position: absolute; left: 4px; right: 4px; top: 50%; height: 22px; translate: 0 -50%; border-radius: 8px; pointer-events: none; z-index: 2;
-  -webkit-backdrop-filter: var(--lens7, none); backdrop-filter: var(--lens7, none); }
+/* The lens over a toggle's words and a wheel's numbers (Max, Nov 29 PM): its own copy of them, bent by a plain
+   filter (--lens7 from liquidSync, the map the size of the thumb or band); shown only while it has a lens.
+   The toggle's copy moves with the thumb and its words move back the same amount, so they stay in place. */
+.lz7, .wmag { display: none; }
+.theme-glass .lt7 > .lz7 { display: block; opacity: 0; font-weight: inherit; position: absolute; z-index: 1; top: 2px; bottom: 2px; left: 2px; width: calc(50% - 2px); border-radius: 999px; overflow: hidden; pointer-events: none;
+  filter: var(--lens7, none); }
+.theme-glass .lt7 > .lz7 { will-change: opacity, transform; } /* it moves and shows only with the glide (glideRun): a transition of its own ran on past the glide's end and jumped */
+/* laid out all along at opacity 0, so a toggle redrawn by its tap glides its lens from the first frame; the glide's
+   own animation shows it on the way and melts it over the landing */
+.theme-glass .lt7[data-at="r"] > .lz7 { transform: translateX(100%); }
+.theme-glass .lz7 > .lzi { font-weight: inherit; position: absolute; top: -2px; bottom: -2px; left: -2px; width: calc(200% + 4px); padding: 2px; box-sizing: border-box; display: grid; grid-template-columns: 1fr 1fr; }
+.theme-glass .lt7[data-at="r"] > .lz7 > .lzi { transform: translateX(calc((-100% + 4px) / 2)); }
+.theme-glass .wheel > .wmag { display: block; opacity: 0; font-weight: inherit; position: absolute; left: 4px; right: 4px; top: 50%; height: 22px; translate: 0 -50%; border-radius: 8px; overflow: hidden; pointer-events: none; z-index: 2; filter: var(--lens7, none); }
+.theme-glass .wheel[style*="--lens7"] > .wmag { opacity: 1; }
+.theme-glass .wheel > .wmag > .wtrack { left: -4px; right: -4px; }

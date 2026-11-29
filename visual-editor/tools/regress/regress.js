@@ -2694,22 +2694,34 @@ const CHECKS = [
   },
   {
     name: "glass-lens-bends-toggle-words-and-wheel-numbers",
-    report: "Nov 29 (14:01): in Glass the words of toggles and the wheel's numbers never warped at the glass edges during transitions",
+    report: "Nov 29 (14:01, again 15:14): in Glass the words of toggles and the wheel's numbers never warped at the glass edges; Max saw no difference on the phone or the web",
     async run() {
       const { p, ctx } = await open();
-      await p.evaluate(() => { theme = "glass"; applyTheme(); glassForced = 2; glassTierApply(); design = "clean"; setPicker(false); renderAll(); }); await sleep(800);
+      // Light glass: the level a phone may quietly drop to still has these lenses
+      await p.evaluate(() => { theme = "glass"; applyTheme(); glassForced = 1; glassTierApply(); design = "clean"; setPicker(false); renderAll(); }); await sleep(800);
       const r = await p.evaluate(async () => {
         goToSetting("morphe_mute_video_button"); await new Promise(r => setTimeout(r, 1500));
-        const t = document.querySelector('[data-row="morphe_mute_video_button"] .lt7'); t.scrollIntoView({ block: "center" }); await new Promise(r => setTimeout(r, 700));
-        const t2 = document.querySelector('[data-row="morphe_mute_video_button"] .lt7'), a = getComputedStyle(t2, "::after"), sp = getComputedStyle(t2.querySelector("span"));
-        const out = { lens: a.backdropFilter, z: +a.zIndex, spanZ: sp.zIndex === "auto" ? 0 : +sp.zIndex };
-        const w = [...document.querySelectorAll(".wheel")][0];
-        if (w) { w.scrollIntoView({ block: "center" }); await new Promise(r => setTimeout(r, 700)); out.wheel = getComputedStyle(w, "::after").backdropFilter; out.wz = +getComputedStyle(w, "::after").zIndex; }
+        let t = document.querySelector('[data-row="morphe_mute_video_button"] .lt7'); t.scrollIntoView({ block: "center" }); await new Promise(r => setTimeout(r, 700));
+        t = document.querySelector('[data-row="morphe_mute_video_button"] .lt7');
+        const lz = t.querySelector(":scope > .lz7"), out = { copy: !!lz && /url\(/.test(getComputedStyle(lz).filter), words: lz ? lz.textContent : "" };
+        // the glyphs themselves, not their boxes: a copy with other paddings sat 2 px off its words
+        const gx = sp => { const g = document.createRange(); g.selectNodeContents(sp); return g.getBoundingClientRect().left; };
+        // a tap: the lens shows and moves across with the colour (several places on the way), its words staying put
+        const x0 = lz.getBoundingClientRect().left; t.click(); const xs = new Set(); let drift = 0, shown = 0;
+        for (let i = 0; i < 16; i++) { await new Promise(r => setTimeout(r, 30)); const n = document.querySelector('[data-row="morphe_mute_video_button"] .lt7'), l = n.querySelector(".lz7"); xs.add(Math.round(l.getBoundingClientRect().left - x0)); if (+getComputedStyle(l).opacity > .9) shown++; for (const q of ["first", "last"]) drift = Math.max(drift, Math.abs(gx(n.querySelector(`.lzi > span:${q}-of-type`)) - gx(n.querySelector(`:scope > span:${q}-of-type`)))); }
+        out.moves = xs.size; out.drift = drift; out.shown = shown;
+        await new Promise(r => setTimeout(r, 1200)); out.rest = +getComputedStyle(document.querySelector('[data-row="morphe_mute_video_button"] .lz7')).opacity;
+        const w = [...document.querySelectorAll(".wheel")].find(e => e.offsetWidth && !e.classList.contains("off"));
+        if (w) { w.scrollIntoView({ block: "center" }); await new Promise(r => setTimeout(r, 700)); const m = w.querySelector(":scope > .wmag"); out.wheel = !!m && /url\(/.test(getComputedStyle(m).filter) && m.querySelectorAll(".wi:not(.gone)").length > 0; }
         return out;
       });
-      ok(/url\(/.test(r.lens), `the toggle's lens over its words has no filter: ${r.lens}`);
-      ok(r.z > r.spanZ, `the toggle's lens (z ${r.z}) is not over its words (z ${r.spanZ})`);
-      if (r.wheel !== undefined) ok(/url\(/.test(r.wheel), `the wheel's lens over its numbers has no filter: ${r.wheel}`);
+      ok(r.copy, "the toggle has no lens copy of its words with a filter");
+      ok(/Hide/.test(r.words) && /Show/.test(r.words), `the lens copy lacks the words: ${r.words}`);
+      ok(r.moves >= 4, `the lens did not glide with the colour (${r.moves} places)`);
+      ok(r.drift < 1, `the lens's words moved off the toggle's words by ${r.drift.toFixed(1)} px`);
+      ok(r.shown >= 3, `the lens was not shown while the colour moved (${r.shown} samples)`);
+      ok(r.rest < .05, `the lens stays over the words at rest (opacity ${r.rest})`);
+      if (r.wheel !== undefined) ok(r.wheel, "the wheel has no lens copy of its numbers with a filter");
       await ctx.close();
     },
   },
@@ -2747,6 +2759,68 @@ const CHECKS = [
       const bad = Object.entries(r).filter(([, v]) => !v).map(([k]) => k);
       ok(!errors.length, errors.join(" | "));
       ok(!bad.length, `stories still drawn the old way: ${bad.join(", ")}`);
+      await ctx.close();
+    },
+  },
+  {
+    name: "stories-fixed-nov29-pm",
+    report: "Nov 29 (15:14): faded half phones hid the shown parts, chapter skip fingers on one side, haptic pill over the level bar, the two navigation animations looked the same, an empty grey page under the opened player, an invented 'Live Short skipped' toast",
+    async run() {
+      const { p, ctx, errors } = await open();
+      const r = await p.evaluate(async () => {
+        const go = async (k, ms) => { setPicker(false); goToSetting(k); await new Promise(r => setTimeout(r, 300)); select(k, "list"); await new Promise(r => setTimeout(r, ms)); return [...document.querySelectorAll("#canvas .dl7 .dev")]; };
+        const out = {};
+        // half phones: the fade is short, and the three stories Max named draw a whole phone
+        out.fade = CROP_FADE <= 12;
+        // and the parts they show sit clear of the fade (a whole phone, or above the fade of a half one)
+        const clear = d => { if (!d.classList.contains("crop7")) return true; const b = d.getBoundingClientRect(), k = b.height / d.offsetHeight, H = d.clientHeight, cut = +d.dataset.cut || CROP_CUT, top = d.classList.contains("ctop7"), edge = top ? b.top + (H - cut - CROP_FADE) * k : b.top + (cut + CROP_FADE) * k; return [...d.querySelectorAll(".tgt7:not(.gone7), .new7, .pd7, .show7")].every(e => { const r = e.getBoundingClientRect(); return r.height < 2 || (top ? r.bottom <= edge + r.height / 3 : r.top >= edge - r.height / 3); }); };
+        for (const k of ["morphe_post_image_download", "morphe_shorts_autoplay_background", "morphe_hide_album_cards", "morphe_hide_shorts_notifications"]) out[k] = (await go(k, 1600)).every(clear);
+        // chapter skip: one finger on each side
+        { const d = (await go("morphe_disable_chapter_skip_double_tap", 500))[0], b = d.getBoundingClientRect(); const xs = [...d.querySelectorAll(".finger")].map(f => (f.getBoundingClientRect().left + f.getBoundingClientRect().width / 2 - b.left) / b.width); out.fingers = xs.length >= 2 && Math.min(...xs) < .35 && Math.max(...xs) > .65; }
+        // haptic: the buzz pill and the level bar never overlap
+        { const d = (await go("morphe_swipe_haptic_feedback", 1700))[1]; const v = d.querySelector(".vib7"), l = d.querySelector(".lvl7"); const a = v && v.getBoundingClientRect(), c = l && l.getBoundingClientRect(); out.haptic = !!a && !!c && (a.right <= c.left || c.right <= a.left || a.bottom <= c.top || c.bottom <= a.top); }
+        // navigation animations: Off swaps the page at once, On eases it in
+        { const ds = await go("morphe_navigation_bar_animations", 0); await new Promise(r => setTimeout(r, 1)); let off = 0, on = 0; for (let i = 0; i < 40; i++) { await new Promise(r => setTimeout(r, 25)); const o = ds.map(d => +getComputedStyle(d.querySelector(".pg2") || d).opacity); if (o[0] > .99) off++; if (o[1] > .05 && o[1] < .95) on++; } out.nav = off > 0 && on > 0; }
+        // swipe up: a watch page under the opened player
+        { const ds = await go("morphe_miniplayer_swipe_up_expand", 2600); const w = ds[1] && ds[1].querySelector(".wp7"); out.watch = !!w && +getComputedStyle(w).opacity > .9 && /Subscribe/.test(w.textContent); }
+        // live Shorts: no toast
+        { const ds = await go("morphe_skip_live_shorts", 2400); out.live = !/skipped/i.test(ds.map(d => d.textContent).join(" ")); }
+        return out;
+      });
+      const bad = Object.entries(r).filter(([, v]) => !v).map(([k]) => k);
+      ok(!errors.length, errors.join(" | "));
+      ok(!bad.length, `still drawn the old way: ${bad.join(", ")}`);
+      await ctx.close();
+    },
+  },
+  {
+    name: "swipe-zone-preview-fades-out-completely",
+    report: "Nov 29 (15:14): Press for Swipe zone preview flashed in a loop and its fade out was never complete",
+    async run() {
+      const { p, ctx } = await open();
+      const r = await p.evaluate(async () => {
+        setPicker(false); goToSetting("morphe_swipe_zone_preview"); await new Promise(r => setTimeout(r, 300)); select("morphe_swipe_zone_preview", "list");
+        const o = []; for (let i = 0; i < 70; i++) { await new Promise(r => setTimeout(r, 50)); const zs = [...document.querySelectorAll("#stage .zones")]; o.push(zs.length ? Math.max(...zs.map(z => +getComputedStyle(z).opacity)) : 0); }
+        return o;
+      });
+      const clear = r.filter(v => v < .02).length, mids = r.filter(v => v > .1 && v < .9).length;
+      ok(clear >= 6, `the zones never go fully clear between plays (${clear} clear samples)`);
+      ok(mids >= 4, `the zones snap instead of fading (${mids} mid samples)`);
+      await ctx.close();
+    },
+  },
+  {
+    name: "twin-rows-name-their-bar",
+    report: "Nov 29 (15:14): Navigation showed Create, Notifications, Search and Settings button twice with the same titles (navigation bar and toolbar)",
+    async run() {
+      const { p, ctx } = await open();
+      const r = await p.evaluate(async () => {
+        setPicker(false); goToSetting("morphe_hide_toolbar_create_button"); await new Promise(r => setTimeout(r, 1500));
+        const txt = k => { const row = document.querySelector(`[data-row="${k}"]`); return row ? (row.closest(".card, .unit") || row).textContent : ""; };
+        return { bar: txt("morphe_hide_create_button"), tool: txt("morphe_hide_toolbar_create_button") };
+      });
+      ok(/Navigation bar/.test(r.bar), `the navigation bar's Create button row does not say so: ${r.bar.slice(0, 120)}`);
+      ok(/Toolbar/.test(r.tool), `the toolbar's Create button row does not say so: ${r.tool.slice(0, 120)}`);
       await ctx.close();
     },
   },

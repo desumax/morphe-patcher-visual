@@ -149,8 +149,12 @@ const LENS_ROLES = [
   // and never bent them (Max, Nov 29: "the colour of fonts warps and merges with edges during transitions
   // still doesn't happen"). The lens is a clear layer of its own over the words (::after in glass.css, the
   // same shape and motion as the thumb), handed its filter through --lens7; `of` names the part whose size it takes.
-  { sel: ".lt7", of: ":scope > i", prop: "--lens7", L: "thumb", tier: 2, cap: true },
-  { sel: ".wheel", of: ":scope > .wlens", prop: "--lens7", L: "thumb", tier: 2, cap: true },
+  // Nov 29 PM (Max: "I actually see no difference" on the phone and the web): a backdrop filter that names an
+  // SVG filter is not drawn everywhere (and lensOK turned all lenses off where it isn't), so these two lenses no
+  // longer look through the page: each holds its own copy of the words (lensCopy) and bends that copy with a
+  // plain filter, which every Chromium draws. From Light glass up, so a quietly lowered level keeps them.
+  { sel: ".lt7", of: ":scope > i", prop: "--lens7", copy: true, L: "thumb", tier: 1, cap: true },
+  { sel: ".wheel", of: ":scope > .wlens", prop: "--lens7", copy: true, L: "thumb", tier: 1, cap: true },
 ];
 const LENS_CAP = 6;
 const lensOK = (() => { try { return CSS.supports("backdrop-filter", "url(#x)") || CSS.supports("-webkit-backdrop-filter", "url(#x)"); } catch { return false; } })();
@@ -196,9 +200,16 @@ function lensFilter(w, h, r, L) {
 }
 let lensOn = new Set(), lensRaf = 0;
 function lensClear(e) { e.style.backdropFilter = ""; e.style.webkitBackdropFilter = ""; e.style.removeProperty("--lens7"); }
+// The lens's own copy of what it sits over: a toggle's two words (.lz7 > .lzi, the thumb's shape and motion,
+// the words held still inside it) or a wheel's numbers (.wmag, the band, its track painted with the real one
+// by wheelPaint). glass.css shows it only while it has a lens.
+function lensCopy(e) {
+  if (e.classList.contains("lt7")) { if (!e.querySelector(":scope > .lz7")) e.insertAdjacentHTML("beforeend", `<b class="lz7" aria-hidden="true"><b class="lzi">${[...e.querySelectorAll(":scope > span")].map(s => `<span>${s.innerHTML}</span>`).join("")}</b></b>`); return; }
+  if (e.classList.contains("wheel") && !e.querySelector(":scope > .wmag")) { const tr = e.querySelector(":scope > .wtrack"); if (tr) e.insertAdjacentHTML("beforeend", `<b class="wmag" aria-hidden="true"><div class="wtrack">${tr.innerHTML}</div></b>`); }
+}
 function liquidSync(t, menuToo) {
   lensRaf = 0;
-  const ph = $("phone"), tier = theme === "glass" && lensOK ? +(ph.dataset.gt || 0) : 0;
+  const ph = $("phone"), tier = theme === "glass" ? +(ph.dataset.gt || 0) : 0;
   if (!tier) { lensOn.forEach(lensClear); lensOn = new Set(); return; }
   const vh = innerHeight, vw = innerWidth, want = [], seen = new Set(), keep = new Set();
   // the top bar slid away while scrolling keeps its glass: taking it off and baking it again on every hide
@@ -219,7 +230,7 @@ function liquidSync(t, menuToo) {
   const scr = $("scroller"), sc = scr.getBoundingClientRect(), stk = $("stick"), lt = Math.max(sc.top, stk && stk.offsetHeight ? stk.getBoundingClientRect().bottom : sc.top), lb = sc.bottom;
   // reads first, then writes (one layout)
   for (let i = LENS_ROLES.length - 1; i >= 0; i--) { // later roles win
-    const R = LENS_ROLES[i]; if (tier < R.tier) continue;
+    const R = LENS_ROLES[i]; if (tier < R.tier || (!lensOK && !R.copy)) continue; // without backdrop lenses, only the lenses with their own copy
     let n = 0;
     ph.querySelectorAll(R.sel).forEach(e => {
       if (seen.has(e) || (R.cap && n >= LENS_CAP)) return; seen.add(e);
@@ -231,6 +242,7 @@ function liquidSync(t, menuToo) {
       n++;
       const m = R.of ? e.querySelector(R.of) : e; if (!m) return;
       let r = lensR.get(m); if (r === undefined) { r = parseFloat(getComputedStyle(m).borderTopLeftRadius) || 0; lensR.set(m, r); }
+      if (R.copy) lensCopy(e);
       want.push([e, m.offsetWidth || b.width, m.offsetHeight || b.height, r, LENS[R.L + (tier === 2 && LENS[R.L + "Full"] ? "Full" : "")], R.prop]);
     });
   }

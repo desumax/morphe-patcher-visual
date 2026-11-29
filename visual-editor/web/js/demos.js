@@ -276,7 +276,9 @@ const DEMOS = {
 const argb = (v, fallback) => { const m = /^#([0-9a-f]{2})?([0-9a-f]{6})$/i.exec(String(v || "")); if (!m) return fallback; const a = m[1] ? parseInt(m[1], 16) / 255 : 1; const n = parseInt(m[2], 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a.toFixed(2)})`; };
 function swipeZones(ms = 900, labels = false) {
   const st = $("stage").firstElementChild; if (!st) return;
-  st.querySelectorAll(".zones").forEach(z => z.remove());
+  // a timed preview (ms) fades in and out completely (Max, Nov 29: the loop flashed on and off, and the
+  // fade out was cut short by the next play); a zone still fading out finishes its fade under the new one
+  st.querySelectorAll(".zones").forEach(z => { if (!ms) { z.remove(); return; } zoneOut(z); });
   const zw = slid("morphe_swipe_zone_width");
   const th = slid("morphe_swipe_speed_zone_height");
   const act = side => V("morphe_swipe_" + side + "_zone");
@@ -285,7 +287,9 @@ function swipeZones(ms = 900, labels = false) {
   const lab = side => labels ? `<b>${side[0].toUpperCase() + side.slice(1)}<small>${esc(name(side))}</small></b>` : "";
   const z = document.createElement("div"); z.className = "zones" + (labels ? " lab" : "");
   z.innerHTML = `<i class="${act("left") === "OFF" ? "zoff" : ""}" style="left:0;width:${zw}%">${lab("left")}</i><i class="${act("right") === "OFF" ? "zoff" : ""}" style="right:0;width:${zw}%">${lab("right")}</i>${top || labels ? `<i class="${top ? "" : "zoff"}" style="left:0;right:0;top:0;bottom:auto;height:${th}%">${lab("top")}</i>` : ""}`;
+  if (ms) z.classList.add("out"); // starts clear, then fades in
   st.appendChild(z);
+  if (ms) { void z.offsetWidth; z.classList.remove("out"); }
   // a live change (dragging a zone slider) slides the zones from their last size instead of snapping
   const prev = swipeZones.last; swipeZones.last = { zw, th };
   if (!ms && prev && (prev.zw !== zw || prev.th !== th)) {
@@ -293,8 +297,12 @@ function swipeZones(ms = 900, labels = false) {
     const set = (w, h) => { if (l) l.style.width = w + "%"; if (r) r.style.width = w + "%"; if (t) t.style.height = h + "%"; }; // the top zone spans the full width (SwipeZonesController.getTop)
     set(prev.zw, prev.th); void z.offsetWidth; z.classList.add("slide"); set(zw, th);
   }
-  if (ms) { dT(() => z.classList.add("out"), ms); dT(() => z.remove(), ms + 400); }
+  if (ms) dT(() => zoneOut(z), ms);
 }
+const ZONE_FADE_MS = 600; // the same as .zones' opacity transition in preview.css
+// fades a zone layer out and takes it away once the fade is over; a plain timer, not the demo clock, so
+// a demo starting again never cancels the removal and leaves a half faded layer behind
+function zoneOut(z) { if (z._out) return; z._out = true; z.classList.add("out"); setTimeout(() => z.remove(), ZONE_FADE_MS + 50); }
 // still: the overlay stays up, half full and without a finger, so a slider for its look (opacity,
 // text size) can be dragged while watching it change
 // hold: how long the overlay stays after the finger lifts (the "Swipe overlay timeout" demo passes the
@@ -944,7 +952,9 @@ scen("shorts", "shorts_player_type", (box, v) => {
 });
 
 Object.assign(DEMOS, {
-  morphe_swipe_zone_preview() { swipeZones(1400, true); label("Swipe zones: left, right and top, with their gesture", false, 1400); },
+  // every other loop, so the zones fade in, stay, fade out completely and the player shows clear before the
+  // next play (Max, Nov 29: back to back plays cross-faded and read as flashing)
+  morphe_swipe_zone_preview() { if (demoStep % 2) return; swipeZones(1400, true); label("Swipe zones: left, right and top, with their gesture", false, 1400); },
   morphe_swipe_speed_zone_height() { swipeZones(1400, true); label(`Top zone: ${V("morphe_swipe_speed_zone_height")}% of the player height`, false, 1400); },
 
 });

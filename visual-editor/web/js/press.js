@@ -349,7 +349,7 @@ const wheelFmt = (v, step) => step < 1 ? String(Math.round(v * 100) / 100) : Str
 // what a finger can still place (1.5 px) and what still turns at all (40 px); an open-ended number counts as 0 to 100
 const wheelPx = w => Math.max(1.5, Math.min(40, 9 * 100 / (isFinite(w.n) && w.n > 0 ? w.n : 100)));
 function wheelHTML(k, min, max, step, v, dis) {
-  return `<div class="wheel${dis ? " off" : ""}" data-wheel="${k}" data-min="${min}" data-max="${max}" data-step="${step}" data-pos="${(Number(v) - min) / step}" tabindex="${dis ? -1 : 0}" role="slider" aria-orientation="vertical" aria-label="${esc(shownTitle(k))}" aria-valuenow="${esc(String(v))}"${isFinite(max) ? ` aria-valuemin="${min}" aria-valuemax="${max}"` : ""}><i class="wlens"></i><div class="wtrack">${wheelItems(min, max, step, (Number(v) - min) / step)}</div></div>`;
+  return `<div class="wheel${dis ? " off" : ""}" data-wheel="${k}" data-min="${min}" data-max="${max}" data-step="${step}" data-pos="${(Number(v) - min) / step}" tabindex="${dis ? -1 : 0}" role="slider" aria-orientation="vertical" aria-label="${esc(shownTitle(k))}" aria-valuenow="${esc(String(v))}"${isFinite(max) ? ` aria-valuemin="${min}" aria-valuemax="${max}"` : ""}><i class="wlens"></i><div class="wtrack">${wheelItems(min, max, step, (Number(v) - min) / step)}</div><b class="wmag" aria-hidden="true"><div class="wtrack">${wheelItems(min, max, step, (Number(v) - min) / step)}</div></b></div>`;
 }
 // the values around pos (a fractional index): each placed on the drum (y = R sin a), squeezed and faded
 // toward the top and bottom; the glass design blurs them too
@@ -368,8 +368,10 @@ function wheelItems(min, max, step, pos) {
 }
 const wheelOf = el => { const d = el.dataset; return { k: d.wheel, min: Number(d.min), max: Number(d.max), step: Number(d.step), n: isFinite(Number(d.max)) ? Math.round((Number(d.max) - Number(d.min)) / Number(d.step)) : Infinity }; };
 function wheelPaint(el, pos) {
-  const w = wheelOf(el), tr = el.querySelector(".wtrack"); el.dataset.pos = pos;
-  const spans = tr.children, base = Math.round(pos) - WHEEL_SIDE;
+  const w = wheelOf(el); el.dataset.pos = pos;
+  const base = Math.round(pos) - WHEEL_SIDE;
+  for (const tr of el.querySelectorAll(".wtrack")) { // the wheel's own track and its glass lens's copy (lensCopy, layout.js)
+  const spans = tr.children;
   for (let j = 0; j < spans.length; j++) {
     const i = base + j, s = spans[j];
     if (i < 0 || i > w.n) { if (!s.classList.contains("gone")) { s.className = "wi gone"; s.removeAttribute("style"); s.textContent = ""; } continue; }
@@ -377,6 +379,7 @@ function wheelPaint(el, pos) {
     if (s.classList.contains("gone")) s.className = "wi";
     if (s.textContent !== it.txt) s.textContent = it.txt;
     s.style.cssText = it.css;
+  }
   }
 }
 // the hidden input takes the value: input while it turns, change once it rests
