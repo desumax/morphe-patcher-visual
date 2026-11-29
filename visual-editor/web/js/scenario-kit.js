@@ -206,14 +206,14 @@ scen("feed", "feed_view_count", (box, on) => {
 // picture as the menu filter it sits under). LayoutComponentsFilter: with "Enable Library / You bottom menu
 // filter" on, items whose name contains a line of the filter are removed (hideAccountItem, any case);
 // Downloads is a video lockup the name filter can't match, so it has its own switch.
-const YOU_MENU = [["clock", "Your videos"], ["dl", "Downloads"], ["tv", "Your movies & TV"], ["spark", "Get YouTube Premium"], ["timer", "Time watched"]];
+const YOU_MENU = [["play", "Your videos"], ["dl", "Downloads"], ["tv", "Your movies & TV"], ["timer", "Time watched"], ["shop", "Get YouTube Premium"], ["help", "Help & feedback"]];
 const youFilter = v => String(v || "").split("\n").map(x => x.trim()).filter(Boolean);
 function youMenuScen(key, plan) {
   scen("feed", key, (box, v) => {
     const { sit, gone } = plan(v);
     situation(sit);
     const rows = YOU_MENU.map(([i, t, sub]) => { const h = item7(i, sub ? `${t}<span style="color:#aaa"> · ${sub}</span>` : t); return gone(t) ? tgt7(h) : h; }).join("");
-    box.innerHTML = device("port", pageRows(you7(`<div><b style="font-size:7px">History</b><div style="display:flex;gap:3px;margin-top:2px">${[2, 4, 6].map(i => `<div style="width:26px;height:15px;border-radius:2px;background:${ART[i]}"></div>`).join("")}</div></div><div style="display:grid;gap:1px">${rows}</div>`)));
+    box.innerHTML = device("port", pageRows(you7(`<div><b style="font-size:7px">History</b><div style="display:flex;gap:3px;margin-top:2px">${[2, 4, 6].map(i => `<div style="width:26px;height:15px;border-radius:2px;background:${ART[i]};flex:none"></div>`).join("")}</div></div><div style="display:grid;gap:1px">${rows}</div>`)));
     markGone(box.querySelectorAll(".dev .tgt7"), true);
     return "";
   });
@@ -276,16 +276,35 @@ carouselScen("hide_comments_carousel_filter_strings", v => {
   if (names.length) return { cap: `Pages titled ${names.join(", ")} leave the carousel`, gone: t => names.some(n => t.includes(n)) };
   return { cap: "Lines like Ask and Hype take those pages out", gone: t => t === "Ask" || t === "Hype" };
 });
-hidePage("feed", "hide_album_cards", "Searching for an artist", search7("midnight tapes", tgt7(`<div style="display:flex;gap:4px;align-items:center;padding:3px;border-radius:3px;background:#1b1b1b"><div style="width:22px;height:22px;background:${ART[6]};border-radius:2px"></div><div style="font-size:6.5px">Neon Fjord<div style="font-size:5.5px;color:#aaa">Album · 2025</div></div></div>`) + row7(2, "Midnight Tapes live") + row7(3, "Lo-fi to study to")));
-hidePage("feed", "hide_artist_cards", "Searching for an artist", search7("midnight tapes", tgt7(`<div style="display:flex;gap:5px;align-items:center;padding:3px;border-radius:3px;background:#1b1b1b"><span style="width:22px;height:22px;border-radius:50%;background:${AV[4]}"></span><div style="font-size:6.5px">Midnight Tapes<div style="font-size:5.5px;color:#aaa">Artist · 1.1M subscribers</div></div></div>`) + row7(2, "Midnight Tapes live") + row7(3, "Lo-fi to study to")));
+hidePage("feed", "hide_album_cards", "Searching for an artist", search7("midnight tapes", tgt7(`<div style="display:flex;gap:4px;align-items:center;padding:3px;border-radius:3px;background:#1b1b1b"><div style="width:22px;height:22px;background:${ART[6]};border-radius:2px;flex:none"></div><div style="font-size:6.5px">Neon Fjord<div style="font-size:5.5px;color:#aaa">Album · 2025</div></div></div>`) + row7(2, "Midnight Tapes live") + row7(3, "Lo-fi to study to")));
+hidePage("feed", "hide_artist_cards", "Searching for an artist", search7("midnight tapes", tgt7(`<div style="display:flex;gap:5px;align-items:center;padding:3px;border-radius:3px;background:#1b1b1b"><span style="width:22px;height:22px;border-radius:50%;background:${AV[4]};flex:none"></span><div style="font-size:6.5px">Midnight Tapes<div style="font-size:5.5px;color:#aaa">Artist · 1.1M subscribers</div></div></div>`) + row7(2, "Midnight Tapes live") + row7(3, "Lo-fi to study to")));
 hidePage("feed", "hide_channel_buttons", "A channel row in search", search7("fjord timber", `<div style="display:flex;gap:5px;align-items:center"><span style="width:14px;height:14px;border-radius:50%;background:${AV[0]};flex:none"></span><div style="font-size:6.5px;line-height:1.15;flex:1;min-width:0">Fjord<div style="font-size:5.5px;color:#aaa">412K</div></div>${tgt7(`<span style="display:inline-block;padding:2px 5px;border-radius:6px;background:#f1f1f1;color:#000;font-size:6px">Subscribe</span>`, 1)}</div>` + row7(3, "Building a tiny cabin")));
 hidePage("feed", "hide_compact_banner", "Home feed: a small banner and the empty dividers", feed7(tgt7(`<div style="display:flex;gap:4px;align-items:center;padding:3px 4px;border-radius:4px;background:#1f2a3a;font-size:6px">${ico7("info", 8)}<span style="flex:1">Your feed is paused. <span style="color:#3ea6ff">Turn on history</span></span>${ico7("close", 7)}</div>`) + big7(3, "Building a tiny cabin") + tgt7(`<div style="height:7px;border-top:1px solid #2a2a2a;border-bottom:1px solid #2a2a2a;background:repeating-linear-gradient(45deg,#161616 0 3px,#0f0f0f 3px 6px)"></div>`) + row7(4, "Night train to Bodø") + tgt7(`<div style="height:7px;border-top:1px solid #2a2a2a;border-bottom:1px solid #2a2a2a;background:repeating-linear-gradient(45deg,#161616 0 3px,#0f0f0f 3px 6px)"></div>`) + row7(5, "Why ice is slippery")), { hidden: "Compact banners (small notices like this) and the empty divider strips are removed" });
-hidePage("feed", "hide_feed_flyout_menu", "The ⋮ menu of a video", feed7(big7(3, "Building a tiny cabin")) + `<div style="background:#212121;border-radius:6px 6px 0 0;padding:4px;display:grid;gap:1px;margin:0 -6px -6px">${item7("clock", "Save to Watch later")}${tgt7(item7("spark", "Ask about this video"))}${item7("share", "Share")}${tgt7(item7("flag", "Report"))}</div>`, { hidden: "Menu items you filtered are removed" });
+// The ⋮ menu of a video in the feed, drawn with the items it really has (LIST_NAMES, list.js). With "Enable feed
+// flyout menu filter" on, an item whose whole name is a line of "Feed flyout menu filter" is left out (any case).
+const FLYOUT_MENU = [["queue", "Play next in queue"], ["clock", "Save to Watch later"], ["plist", "Save to playlist"], ["dl", "Download video"], ["share", "Share"], ["close", "Not interested"], ["flag", "Report"]];
+const FLYOUT_EX = ["Not interested", "Report"]; // an empty filter: what two lines would do
+const wholeHit = names => t => names.some(n => n.toLowerCase() === t.toLowerCase());
+function flyoutScen(key, plan) {
+  scen("feed", key, (box, v) => {
+    const gone = plan(v);
+    situation("The ⋮ menu of a video");
+    const rows = FLYOUT_MENU.map(([i, t]) => { const h = item7(i, t); return gone(t) ? tgt7(h) : h; }).join("");
+    box.innerHTML = device("port", pageRows(feed7(big7(3, "Building a tiny cabin", "", "height:22px")) + `<div style="background:#212121;border-radius:6px 6px 0 0;padding:3px 4px;display:grid;gap:0;margin:0 -6px -6px">${rows}</div>`));
+    markGone(box.querySelectorAll(".dev .tgt7"), true);
+    return "";
+  });
+}
+const flyNames = () => { const n = youFilter(V("morphe_hide_feed_flyout_menu_filter_strings")); return n.length ? n : FLYOUT_EX; };
+flyoutScen("hide_feed_flyout_menu", on => on ? wholeHit(flyNames()) : () => false);
+flyoutScen("hide_feed_flyout_menu_filter_strings", v => wholeHit(youFilter(v).length ? youFilter(v) : FLYOUT_EX));
 hidePage("feed", "hide_floating_microphone_button", "The search screen", search7("", `<div style="display:grid;gap:3px">${item7("clock", "cabin build")}${item7("clock", "lo-fi beats")}${item7("clock", "night train")}</div><div style="height:12px"></div>` + `<div style="display:flex;justify-content:flex-end;padding-right:4px">${tgt7(`<span style="width:20px;height:20px;border-radius:50%;background:#ff0033;display:grid;place-items:center">${ico7("mic", 10)}</span>`, true)}</div>`)); // lower right, as Morphe says; the outline hugs the round button
 hidePage("feed", "hide_get_premium_button", "The You tab", you7(tgt7(`<div style="padding:3px 5px;border-radius:4px;background:#ff0033;font-size:6.5px;text-align:center">Get YouTube Premium</div>`) + `<div style="display:grid;gap:1px">${item7("clock", "History")}${item7("plist", "Playlists")}</div>`));
 hidePage("feed", "hide_handle", "The account menu", you7("").replace("@kari · View channel", `<span class="tgt7 w7" style="display:inline-flex">@kari ·&nbsp;</span>View channel`), { raw: false, hidden: "Your @handle is not shown" });
-hidePage("feed", "hide_help_feedback_menu", "Settings in the account menu", you7(`<div style="display:grid;gap:1px">${item7("gear", "Settings")}${item7("eye", "Your data in YouTube")}${tgt7(item7("help", "Help & feedback"))}</div>`));
-hidePage("feed", "hide_history_shelf", "The You tab", you7(tgt7(`<div><b style="font-size:7px">History</b><div style="display:flex;gap:3px;margin-top:2px">${[2, 4, 6].map(i => `<div style="width:26px;height:15px;border-radius:2px;background:${ART[i]}"></div>`).join("")}</div></div>`) + `<div style="display:grid;gap:1px">${item7("plist", "Playlists")}${item7("dl", "Downloads")}</div>`));
+// LayoutComponentsFilter.hideHelpFeedbackMenuRow: the row of an app bar's ⋮ menu (search results, for one)
+// whose title is YouTube's "Help & feedback" is measured at no height (it used to be drawn in the You tab)
+hidePage("feed", "hide_help_feedback_menu", "The ⋮ menu of the search results", search7("cabin build", `<div style="position:relative">${row7(2, "Cabin build, part 2")}${row7(4, "Building a tiny cabin")}${row7(5, "Cabin tour")}<div style="position:absolute;right:0;top:-4px;padding:3px 6px 3px 5px;border-radius:4px;background:#282828;box-shadow:0 3px 8px rgba(0,0,0,.6);display:grid;gap:1px;white-space:nowrap">${item7("gear", "Settings")}${item7("tv", "Watch on TV")}${tgt7(item7("help", "Help & feedback"))}</div></div>`));
+hidePage("feed", "hide_history_shelf", "The You tab", you7(tgt7(`<div><b style="font-size:7px">History</b><div style="display:flex;gap:3px;margin-top:2px">${[2, 4, 6].map(i => `<div style="width:26px;height:15px;border-radius:2px;background:${ART[i]};flex:none"></div>`).join("")}</div></div>`) + `<div style="display:grid;gap:1px">${item7("plist", "Playlists")}${item7("dl", "Downloads")}</div>`));
 hidePage("feed", "hide_image_shelf", "Search results", search7("aurora", tgt7(`<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:2px">${[0, 5, 7].map(i => `<div style="height:18px;border-radius:2px;background:${ART[i]}"></div>`).join("")}</div>`) + row7(2, "Aurora timelapse 4K")));
 // Morphe: "the invite card shown in the Notifications tab Messages section" (it was drawn on the Home feed)
 hidePage("feed", "hide_invite_to_message_card", "Notifications, the Messages section", top7("Notifications", ["search", "gear"]) + chips7(["Messages", "Activity"]) + tgt7(`<div style="padding:4px;border-radius:4px;background:#1b1b1b;font-size:6px;line-height:1.3;display:flex;gap:4px;align-items:center">${ico7("chat", 9)}<span style="flex:1">Invite others to message on YouTube <span style="color:#3ea6ff">Invite</span></span></div>`) + row7(2, "Kari: saw the new cabin video?", "", "2 hours ago") + row7(4, "Lars sent a video", "", "1 day ago"));
@@ -355,7 +374,7 @@ scen("feed", "post_buttons_layout", (box, v) => {
 // download item is added to their menu" (the story used to be a long press on the image).
 scen("feed", "post_image_download", (box, on) => {
   situation("A community post with an image");
-  const act = (n, cls = "") => `<span class="${cls}" style="display:grid;place-items:center;width:13px;height:11px;border-radius:5px;background:#272727">${ico7(n, 7)}</span>`;
+  const act = (n, cls = "") => `<span class="${cls}" style="display:grid;place-items:center;width:13px;height:11px;border-radius:5px;background:#272727;flex:none">${ico7(n, 7)}</span>`;
   box.innerHTML = device("port", pageRows(`<div style="display:flex;gap:4px;align-items:center"><span style="width:12px;height:12px;border-radius:50%;background:${AV[3]}"></span><b style="font-size:7px;flex:1">Pocket Science</b>${ico7("more", 8)}</div><div style="font-size:6.5px">Frost patterns this morning ❄️</div><div style="height:56px;border-radius:4px;background:${ART[0]}"></div><div style="display:flex;gap:4px;align-items:center">${act("like")}${act("dislike")}${act("comment")}<span style="flex:1"></span>${act("share")}${on ? act("dl", "pd7 new7") : ""}</div>`));
   const dev = box.querySelector(".dev"), f = box.querySelector("#scFinger");
   if (!on) { toast7(dev, "No way to save the image", "82%"); return "Images in posts can't be saved (stock)"; }

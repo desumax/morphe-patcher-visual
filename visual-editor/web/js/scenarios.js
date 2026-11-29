@@ -1581,18 +1581,25 @@ SCENES.look = () => {
 def("look", "vis", "hide_status_bar");
 def("look", "style", "theme_color_dark theme_color_dark_custom theme_color_light theme_color_light_custom custom_font_type searchbar_type gradient_loading_screen");
 
+// The page in both of YouTube's themes side by side, each with its snackbar, so the two colours and the shape are
+// always in view (Max, Nov 29: the page turning light only while the light colour was picked was confusing).
+// SnackbarPatch: stock YouTube draws a snackbar in the opposite theme's colours (light on the dark page, dark on
+// the light one); Custom snackbar uses the dark theme colour on the dark page and the light one on the light page,
+// with black or white text, whichever reads better, and the corner radius and border below.
 SCENES.snackbar = () => {
-  // Morphe draws the light theme colour in YouTube's light theme: while that colour is picked the page is light
-  const custom = !!V("morphe_custom_snackbar_theme"), lite = selected === "morphe_custom_snackbar_color_light";
-  const bg = lite ? (custom ? String(V("morphe_custom_snackbar_color_light") || "#F1F1F1") : "#F1F1F1") : custom ? String(V("morphe_custom_snackbar_color_dark") || "#212121") : "#212121";
+  const custom = !!V("morphe_custom_snackbar_theme");
   const r = custom ? Number(V("morphe_custom_snackbar_corner_radius")) || 0 : 8;
   const stroke = custom ? String(V("morphe_custom_snackbar_stroke_color") || "#00000000") : "#00000000";
   const hex8 = h => { const m = /^#(..)(......)$/.exec(h); return m ? `#${m[2]}${m[1]}` : h; };
-  return `<div style="background:${lite ? "#fff;color:#0f0f0f" : "#0f0f0f"};height:300px;position:relative;overflow:hidden">
-    ${thumb(0, "border-radius:0")}
-    <div style="display:flex;gap:10px;padding:10px 12px">${av(0, 32)}<div><div class="t1">${esc(VIDEOS[0].t)}</div><div class="t2"${lite ? ' style="color:#606060"' : ""}>${VIDEOS[0].c}</div></div></div>
-    ${C("hide_snackbar", `<div style="display:flex;align-items:center;gap:10px;padding:12px 14px;background:${hex8(bg)};color:${inkOn(hex8(bg).slice(0, 7))};border-radius:${r}px;border:1px solid ${hex8(stroke)};box-shadow:0 4px 12px rgba(0,0,0,${lite ? .18 : .5});font-size:13px">Saved to Watch later<span style="margin-left:auto;color:#3ea6ff;font-weight:500">Change</span></div>`, { style: "position:absolute;left:12px;right:12px;bottom:14px", also: "custom_snackbar_theme" })}
-  </div>`;
+  const panel = lite => {
+    const bg = custom ? String(V(lite ? "morphe_custom_snackbar_color_light" : "morphe_custom_snackbar_color_dark") || (lite ? "#F1F1F1" : "#212121")) : lite ? "#212121" : "#F1F1F1";
+    return `<div style="flex:1;min-width:0;position:relative;overflow:hidden;background:${lite ? "#fff;color:#0f0f0f" : "#0f0f0f"}">
+      ${thumb(0, "border-radius:0")}
+      <div style="display:flex;gap:7px;padding:8px 8px">${av(0, 22)}<div style="min-width:0"><div class="t1" style="font-size:11px;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${esc(VIDEOS[0].t)}</div><div class="t2" style="font-size:10px${lite ? ";color:#606060" : ""}">${VIDEOS[0].c}</div></div></div>
+      ${C("hide_snackbar", `<div style="display:flex;align-items:center;gap:6px;padding:9px 9px;background:${hex8(bg)};color:${inkOn(hex8(bg).slice(0, 7))};border-radius:${r}px;border:1px solid ${hex8(stroke)};box-shadow:0 4px 12px rgba(0,0,0,${lite ? .18 : .5});font-size:10.5px;white-space:nowrap">Saved to Watch later<span style="margin-left:auto;color:#3ea6ff;font-weight:500">Change</span></div>`, { style: "position:absolute;left:6px;right:6px;bottom:12px", also: "custom_snackbar_theme" })}
+    </div>`;
+  };
+  return `<div style="display:flex;height:300px;position:relative;overflow:hidden">${panel(false)}${panel(true)}</div>`;
 };
 def("snackbar", "vis", "hide_snackbar");
 def("snackbar", "style", "custom_snackbar_theme custom_snackbar_color_dark custom_snackbar_color_light custom_snackbar_corner_radius custom_snackbar_stroke_color");
@@ -1632,7 +1639,7 @@ const FOOT_OFF = new Set([
 ]);
 let askOnly = false; // drawing only the default side while the other waits for a choice
 const SCN_NO_FLASH = new Set(["morphe_disable_drc_audio", "morphe_post_buttons_layout", "morphe_enhanced_ambient_mode_smoothing", "morphe_enhanced_ambient_mode_dim_duration"]); // its differences are the whole text card: no blue flash (Max, Nov 23)
-const SCN_SELF_DUO = new Set(["morphe_disable_player_popup_panels", "morphe_playback_buffer_size", "morphe_skip_silence_minimum_pause", "morphe_hide_account_menu_filter_strings", "morphe_hide_comments_carousel_filter_strings"]); // one phone that tells all values itself (a text: what it holds now)
+const SCN_SELF_DUO = new Set(["morphe_disable_player_popup_panels", "morphe_playback_buffer_size", "morphe_skip_silence_minimum_pause", "morphe_hide_account_menu_filter_strings", "morphe_hide_feed_flyout_menu_filter_strings", "morphe_hide_comments_carousel_filter_strings"]); // one phone that tells all values itself (a text: what it holds now)
 const DUO_OTHER = { morphe_live_chat_translate_color: "#FACC15", morphe_speed_tap_and_hold: 4, morphe_quick_actions_top_margin: 24, morphe_niconico_comments_max_length: 30, morphe_enhanced_ambient_mode_smoothing: 15, morphe_enhanced_ambient_mode_dim_duration: 0 };
 const DUO_UNIT = { morphe_quick_actions_top_margin: " dp", morphe_niconico_comments_max_length: " characters", morphe_enhanced_ambient_mode_smoothing: " s", morphe_enhanced_ambient_mode_dim_duration: " s" }; // the slider's unit on its Off / On labels
 // a slider Morphe shows divided (Light smoothing: 0 to 30 stored, 0.0 to 3.0 s shown, its SeekBarConfig divisor)

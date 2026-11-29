@@ -77,7 +77,11 @@ button { font: inherit; color: inherit; }
 .phone.desktop .status { display: none; }
 @media (max-width: 860px) { .phone { width: 100% !important; height: 100vh !important; height: 100dvh !important; border-radius: 0; border: 0; box-shadow: none; transform: none !important; } }
 .app { flex: 1; display: flex; flex-direction: column; min-height: 0; position: relative; overflow: clip; }
-.status { height: 26px; flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 18px; font-size: 12px; color: var(--m-on); font-weight: 500; background: var(--m-bg); }
+/* Text of the editor's own screens 10% larger (Max, Nov 29); every font size in the styles is a size times --tx,
+   so controls keep their size and only their text grows. The live preview draws YouTube at its own sizes. */
+#app { --tx: 1.1; font-size: calc(16px * var(--tx)); }
+#app .stagebox, #app .ringlayer { --tx: 1; font-size: 16px; }
+.status { height: 26px; flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 18px; font-size: calc(12px * var(--tx, 1)); color: var(--m-on); font-weight: 500; background: var(--m-bg); }
 .status .dots { display: flex; gap: 5px; align-items: center; }
 .status .dots i { width: 14px; height: 9px; border: 1.5px solid var(--m-on); border-radius: 2px; display: block; }
 /* the editor fills a real phone's screen here: the drawn status bar ("9:41 5G") would sit under the real one */
@@ -93,7 +97,7 @@ html:not(.touchwait) .iconbtn:active { transform: scale(.92); }
 html:not(.touchwait) .secpill:active { transform: scale(.96); }
 .secpill svg { width: 20px; height: 20px; fill: var(--m-primary); flex: none; }
 .secpill { flex: none; }
-.secpill .lbl { display: none; font-size: 15px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.secpill .lbl { display: none; font-size: calc(15px * var(--tx, 1)); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .secpill .chev { fill: var(--m-on-var); transition: transform var(--dur) var(--ease); }
 .secpill[aria-expanded="true"] .chev { transform: rotate(180deg); }
 .grow { flex: 1; min-width: 4px; }
@@ -105,7 +109,7 @@ html:not(.touchwait) .secpill:active { transform: scale(.96); }
 .theme-yt .seg { background: #303134; }
 .seg::before { content: ""; position: absolute; z-index: -1; top: 2px; bottom: 2px; left: 2px; width: calc(50% - 2px); border-radius: 999px; background: var(--seg-on); transform: translateX(100%); transition: transform var(--spring-dur-l) var(--spring), background-color 300ms var(--ease); }
 .seg:has(#btnOrig[aria-pressed="true"])::before { transform: none; background: var(--yt-red); }
-.seg button { border: 0; background: transparent; height: 28px; padding: 0 10px; border-radius: 999px; font: inherit; font-size: 12.5px; font-weight: 600; color: var(--m-on-var); cursor: pointer; transition: color 300ms var(--ease); }
+.seg button { border: 0; background: transparent; height: 28px; padding: 0 calc(10px - (var(--tx, 1) - 1) * 22px); border-radius: 999px; font: inherit; font-size: calc(12.5px * var(--tx, 1)); font-weight: 600; color: var(--m-on-var); cursor: pointer; transition: color 300ms var(--ease); }
 .seg #btnMod[aria-pressed="true"] { color: var(--seg-on-ink); }
 .seg #btnOrig[aria-pressed="true"] { color: #fff; }
 
@@ -120,8 +124,8 @@ html:not(.touchwait) .secpill:active { transform: scale(.96); }
 .pick[aria-current="true"] { background: var(--m-secondary-c); }
 .pick .pi { width: 36px; height: 36px; border-radius: var(--r-m); background: var(--m-c-highest); display: grid; place-items: center; flex: none; }
 .pick .pi svg { width: 20px; height: 20px; fill: var(--m-primary); }
-.pick .pt { font-size: 14px; font-weight: 500; }
-.pick .ps { font-size: 11.5px; color: var(--m-on-var); margin-top: 1px; }
+.pick .pt { font-size: calc(14px * var(--tx, 1)); font-weight: 500; }
+.pick .ps { font-size: calc(11.5px * var(--tx, 1)); color: var(--m-on-var); margin-top: 1px; }
 .scrimfull { position: absolute; inset: 0; background: rgba(0,0,0,.35); z-index: 35; opacity: 0; pointer-events: none; transition: opacity var(--dur) var(--ease); }
 .scrimfull.open { opacity: 1; pointer-events: auto; }
 
@@ -134,7 +138,7 @@ html:not(.touchwait) .secpill:active { transform: scale(.96); }
 .stick.grouped .tabs7 { display: flex; }
 .stick.noscene .stagebox { display: none; }
 .stick.noscene .tabs7 { padding-top: 8px; }
-.tab7 { flex: none; height: 32px; padding: 0 12px; border-radius: 8px; border: 0; background: var(--m-c-high, #272727); color: var(--m-on, #f1f1f1); font: inherit; font-size: 13.5px; font-weight: 500; cursor: pointer; transition: background .2s, color .2s; }
+.tab7 { flex: none; height: 32px; padding: 0 calc(12px - (var(--tx, 1) - 1) * 40px); border-radius: 8px; border: 0; background: var(--m-c-high, #272727); color: var(--m-on, #f1f1f1); font: inherit; font-size: calc(13.5px * var(--tx, 1)); font-weight: 500; cursor: pointer; transition: background .2s, color .2s; }
 .tab7 { touch-action: pan-x; user-select: none; -webkit-user-select: none; transition: transform .15s; }
 .tab7.lift { transform: scale(1.08); box-shadow: 0 4px 12px rgba(0,0,0,.6); outline: 2px solid var(--m-primary, #3ea6ff); position: relative; z-index: 2; }
 .tab7[aria-selected="true"] { background: var(--m-on, #f1f1f1); color: var(--m-bg, #0f0f0f); }
@@ -155,12 +159,12 @@ html #pickGrid .pg.pgroups.pvis:not(.nx) .pick.gcard:hover { filter: brightness(
 html #pickGrid .pg.pgroups.pvis:not(.nx) .gcard .pi { width: auto; height: auto; margin: 0; background: none; display: block; }
 html #pickGrid .pg.pgroups.pvis:not(.nx) .gcard .pi svg { width: 23px; height: 23px; display: block; fill: var(--m-on, #f1f1f1); } /* 15% larger than the 20 px of the design (Max, Nov 22) */
 .gcard .gc-n { text-align: center; line-height: 1; }
-.gcard .gc-n b { display: block; font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.gcard .gc-n small { font-size: 9.5px; color: var(--m-on-var, #aaa); letter-spacing: .02em; }
+.gcard .gc-n b { display: block; font-size: calc(17px * var(--tx, 1)); font-weight: 700; font-variant-numeric: tabular-nums; }
+.gcard .gc-n small { font-size: calc(9.5px * var(--tx, 1)); color: var(--m-on-var, #aaa); letter-spacing: .02em; }
 .gcard .gc-body { min-width: 0; padding: 11px 10px 8px 11px; display: flex; flex-direction: column; }
-.gcard .gc-t { font-size: 15px; font-weight: 700; line-height: 1.25; margin-bottom: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gcard .gc-t { font-size: calc(15px * var(--tx, 1)); font-weight: 700; line-height: 1.25; margin-bottom: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .gcard .gc-tabs { display: flex; flex-direction: column; }
-.gcard .gc-tabs span { font-size: 12.5px; line-height: 16.5px; color: var(--m-on-var, #aaa); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gcard .gc-tabs span { font-size: calc(12.5px * var(--tx, 1)); line-height: 16.5px; color: var(--m-on-var, #aaa); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* grouped: the six cards fill the menu without scrolling (list.js fitMenu sets --gch, the row height, and --gz,
    the zoom of each card's contents, from the space the menu has; --gcl spreads the lines in a tall card).
    On the web the menu then reaches down to the bottom of the screen, as the app's menu page does. */
@@ -170,7 +174,7 @@ html #pickGrid.gfit .pg.pgroups.pvis:not(.nx) .pick.gcard { zoom: var(--gz); hei
 html:not(.inapp) .picker:has(.pg.pgroups) { bottom: 8px; max-height: none; }
 /* Reset order in the top bar while the menu is open, between its title and search; what compares or resets
    the screen makes room for it then (the menu covers the screen) */
-.appbar > .barord { display: none; flex: none; margin-left: auto; padding: 6px 11px; font-size: 13px; white-space: nowrap; }
+.appbar > .barord { display: none; flex: none; margin-left: auto; padding: 6px 11px; font-size: calc(13px * var(--tx, 1)); white-space: nowrap; }
 html.pickopen .appbar > .barord { display: inline-flex; }
 html.pickopen .appbar .seg, html.pickopen #btnReset { display: none; }
 /* the frame's line is drawn on top of the preview (::after), not as a border around it: the clipped

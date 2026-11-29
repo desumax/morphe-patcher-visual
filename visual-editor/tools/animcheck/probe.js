@@ -46,6 +46,20 @@
     s.seen = getComputedStyle(stick).visibility !== "hidden" && !stick.hidden && Math.min(s.box.b, innerHeight) - Math.max(s.box.t, 0) > 80 && s.box.w > 80;
     S.muts = 0;
     const roots = shown ? [["canvas", canvas]] : [["stage", stage]];
+    // squashed (Max, Nov 29: the artist card's round picture in Artist cards was an oval): a box drawn with
+    // a fixed width and height in px (an avatar, a thumbnail, an icon) laid out at another size, because a
+    // flex row shrank or stretched it. Layout sizes, so a phone's scale or a running animation do not count.
+    s.squashed = [];
+    for (const [, root] of roots) for (const el of root.querySelectorAll('[style*="width:"][style*="height:"]')) {
+      const st = el.style, w = /^([\d.]+)px$/.exec(st.width), h = /^([\d.]+)px$/.exec(st.height);
+      // small boxes only (pictures and icons; a phone or a stage box changes size on purpose), at rest
+      if (!w || !h || +w[1] > 64 || +h[1] > 64 || +w[1] < 4 || +h[1] < 4 || !el.offsetParent || el.closest(".finger, #scFinger")) continue;
+      const cs = getComputedStyle(el); if (cs.display === "inline" || cs.boxSizing !== "border-box" && (parseFloat(cs.paddingLeft) || parseFloat(cs.borderLeftWidth))) continue;
+      if (/width|height|all/.test(cs.transitionProperty) && parseFloat(cs.transitionDuration) > 0 || el.getAnimations().length) continue;
+      if (!el.offsetWidth || !el.offsetHeight) continue; // folded away on purpose (a hidden part collapsing)
+      const dw = Math.abs(el.offsetWidth - Math.round(+w[1])), dh = Math.abs(el.offsetHeight - Math.round(+h[1]));
+      if (dw > 1.5 || dh > 1.5) s.squashed.push(`${el.tagName.toLowerCase()} ${w[1]}x${h[1]} drawn ${el.offsetWidth}x${el.offsetHeight}${(el.textContent || "").trim() ? ` ("${el.textContent.trim().slice(0, 24)}")` : ""}`);
+    }
     for (const [rootName, root] of roots) {
       for (const [kind, sel] of TEXT_SEL[rootName]) for (const el of q(sel, root)) {
         const text = txt(el); if (!text) continue;
@@ -232,6 +246,7 @@
       if (Math.abs(a.raw.t - b.raw.t) > 1) add("pair-misaligned", s.t, `the two phones' tops differ by ${Math.abs(a.raw.t - b.raw.t).toFixed(1)}px`, "fail", "tops");
     }
     ss.forEach((s, i) => {
+      for (const d of s.squashed || []) add("squashed", s.t, `a fixed-size box is squashed: ${d}`, "fail", d.replace(/ drawn .*/, ""));
       // clipped text: a pill, label or caption cut by its phone or by the preview box
       for (const it of s.items) {
         if (it.op < .3) continue;

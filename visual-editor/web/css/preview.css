@@ -73,20 +73,20 @@
 /* list rows sit in clipped groups, so the ring is drawn inside the row: it shows on all four sides */
 .attn { animation: attn 480ms var(--ease) 2; }
 @keyframes attn { from { box-shadow: inset 0 0 0 2px rgba(62,166,255,.95); background-color: rgba(62,166,255,.22); } to { box-shadow: inset 0 0 0 2px rgba(62,166,255,0); background-color: transparent; } }
-.traypill { display: flex; align-items: center; gap: 2px; height: 26px; padding: 0 8px 0 4px; border-radius: 13px; border: 1.5px dashed rgba(255,255,255,.55); background: rgba(0,0,0,.45); color: #fff; font-size: 12px; font-weight: 600; cursor: pointer; pointer-events: auto; margin-right: 4px; }
+.traypill { display: flex; align-items: center; gap: 2px; height: 26px; padding: 0 8px 0 4px; border-radius: 13px; border: 1.5px dashed rgba(255,255,255,.55); background: rgba(0,0,0,.45); color: #fff; font-size: calc(12px * var(--tx, 1)); font-weight: 600; cursor: pointer; pointer-events: auto; margin-right: 4px; }
 .traypill svg { width: 16px; height: 16px; fill: #fff; }
 .tray { position: absolute; left: 8px; right: 8px; bottom: 48px; background: rgba(20,20,20,.92); border-radius: 12px; padding: 6px 8px 8px; z-index: 25; animation: trayin var(--dur) var(--ease); }
 @keyframes trayin { from { opacity: 0; transform: translateY(8px) scale(.97); } }
-.trayhead { font-size: 10.5px; color: #bbb; margin: 0 2px 4px; }
+.trayhead { font-size: calc(10.5px * var(--tx, 1)); color: #bbb; margin: 0 2px 4px; }
 .trayrow { display: flex; flex-wrap: wrap; gap: 4px; }
 
 .ico { width: 24px; height: 24px; fill: #fff; display: block; }
 .thumb { border-radius: 8px; position: relative; overflow: hidden; }
-.dur { position: absolute; right: 4px; bottom: 4px; background: rgba(0,0,0,.8); font-size: 11px; padding: 1px 4px; border-radius: 3px; font-weight: 500; }
+.dur { position: absolute; right: 4px; bottom: 4px; background: rgba(0,0,0,.8); font-size: calc(11px * var(--tx, 1)); padding: 1px 4px; border-radius: 3px; font-weight: 500; }
 .av { border-radius: 50%; flex: none; }
-.t1 { font-size: 14px; line-height: 1.3; font-weight: 500; }
-.t2 { font-size: 12px; color: #aaa; line-height: 1.35; }
-.chip { background: var(--yt-chip); border-radius: 18px; padding: 0 12px; height: 32px; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 500; white-space: nowrap; flex: none; color: #f1f1f1; }
+.t1 { font-size: calc(14px * var(--tx, 1)); line-height: 1.3; font-weight: 500; }
+.t2 { font-size: calc(12px * var(--tx, 1)); color: #aaa; line-height: 1.35; }
+.chip { background: var(--yt-chip); border-radius: 18px; padding: 0 12px; height: 32px; display: inline-flex; align-items: center; gap: 6px; font-size: calc(13px * var(--tx, 1)); font-weight: 500; white-space: nowrap; flex: none; color: #f1f1f1; }
 .chip .ico { width: 20px; height: 20px; }
 .video { position: relative; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; }
 .frame { position: absolute; inset: 0; }
@@ -103,11 +103,11 @@
 .seek .knobring.sel, .seek .knobring.flash::after { border-radius: 50%; }
 .seek .knob { position: absolute; top: 50%; width: 12px; height: 12px; border-radius: 50%; background: var(--seek-1, var(--yt-red)); transform: translate(-50%, -50%); }
 .seek .buf { position: absolute; left: 0; top: 0; bottom: 0; background: rgba(255,255,255,.45); }
-.time { font-size: 12px; font-weight: 500; text-shadow: 0 0 3px rgba(0,0,0,.6); white-space: nowrap; }
+.time { font-size: calc(12px * var(--tx, 1)); font-weight: 500; text-shadow: 0 0 3px rgba(0,0,0,.6); white-space: nowrap; }
 .toggle-auto { width: 36px; height: 14px; border-radius: 7px; background: rgba(255,255,255,.6); position: relative; }
 .toggle-auto::after { content: ""; position: absolute; right: -2px; top: -4px; width: 22px; height: 22px; border-radius: 50%; background: #fff; }
 .toggle-auto .ico { position: absolute; right: 1px; top: -1px; width: 16px; height: 16px; fill: #000; z-index: 1; }
-.badge-txt { font-size: 10px; font-weight: 700; border: 1.6px solid #fff; border-radius: 3px; padding: 0 3px; line-height: 14px; }
+.badge-txt { font-size: calc(10px * var(--tx, 1)); font-weight: 700; border: 1.6px solid #fff; border-radius: 3px; padding: 0 3px; line-height: 14px; }
 /* finger: a hand whose fingertip sits on the touch point, plus a ripple */
 .finger { position: absolute; width: 0; height: 0; opacity: 0; pointer-events: none; z-index: 30; transition: opacity 120ms; }
 /* one size for every hand: --fz, 40px on the live preview; a story phone sets it from its own size
@@ -119,8 +119,8 @@
 .finger.tap::before { animation: ripple .42s var(--ease); }
 .finger.hold::before { opacity: 1; transform: scale(.9); background: rgba(255,0,51,.35); transition: transform .3s, opacity .15s; }
 @keyframes ripple { 0% { transform: scale(.3); opacity: 1; } 100% { transform: scale(1.5); opacity: 0; } }
-.toastin { position: absolute; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,.7); border-radius: 16px; padding: 5px 12px; font-size: 12px; font-weight: 500; white-space: nowrap; z-index: 31; pointer-events: none; color: #fff; }
-.demo-label { position: absolute; left: 8px; top: 8px; background: rgba(0,0,0,.75); color: #fff; font-size: 11px; padding: 3px 8px; border-radius: 10px; z-index: 32; pointer-events: none; max-width: calc(100% - 16px); }
+.toastin { position: absolute; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,.7); border-radius: 16px; padding: 5px 12px; font-size: calc(12px * var(--tx, 1)); font-weight: 500; white-space: nowrap; z-index: 31; pointer-events: none; color: #fff; }
+.demo-label { position: absolute; left: 8px; top: 8px; background: rgba(0,0,0,.75); color: #fff; font-size: calc(11px * var(--tx, 1)); padding: 3px 8px; border-radius: 10px; z-index: 32; pointer-events: none; max-width: calc(100% - 16px); }
 .demo-label.bad { background: rgba(120,0,0,.85); }
 
 /* scenario canvas: standard black stage for animations of settings the live preview cannot show */
@@ -134,21 +134,21 @@
 .canvas.turns7 { justify-content: center; }
 .canvas.show { opacity: 1; pointer-events: auto; }
 .canvas.nocap { padding-top: 4px; } /* the Off / On labels now sit at the top: a little room so a first frame never cuts them */
-.canvas .cap { position: absolute; top: 8px; left: 10px; right: 10px; display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 11.5px; color: #ddd; }
+.canvas .cap { position: absolute; top: 8px; left: 10px; right: 10px; display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: calc(11.5px * var(--tx, 1)); color: #ddd; }
 .canvas .cap b { color: #fff; font-weight: 500; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.canvas .cap .st { flex: none; font-size: 10.5px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: #2b2b2b; }
+.canvas .cap .st { flex: none; font-size: calc(10.5px * var(--tx, 1)); font-weight: 600; padding: 2px 8px; border-radius: 999px; background: #2b2b2b; }
 .canvas .cap .st.on { background: rgba(144,216,137,.2); color: var(--m-success); }
 .canvas:has(> .foot:not(:empty)) { padding-bottom: 28px; }
-.canvas .foot { position: absolute; bottom: 8px; left: 10px; right: 10px; text-align: center; font-size: 11.5px; color: #ccc; }
+.canvas .foot { position: absolute; bottom: 8px; left: 10px; right: 10px; text-align: center; font-size: calc(11.5px * var(--tx, 1)); color: #ccc; }
 .zones { position: absolute; inset: 0; pointer-events: none; z-index: 29; transition: opacity .35s var(--ease); }
 .zones.out { opacity: 0; }
 .zones i.zoff { background: rgba(255,255,255,.04); border-color: rgba(255,255,255,.25); }
 .zones.lab i { display: grid; place-items: center; }
-.zones.lab b { font: 600 11px/1.2 inherit; color: #fff; text-align: center; text-shadow: 0 1px 3px #000; }
+.zones.lab b { font: 600 calc(11px * var(--tx, 1))/1.2 inherit; color: #fff; text-align: center; text-shadow: 0 1px 3px #000; }
 .zones.lab small { display: block; font-weight: 400; opacity: .85; }
 .zones.slide i { transition: width .25s var(--ease), left .25s var(--ease), right .25s var(--ease), height .25s var(--ease); }
 .zones i { position: absolute; top: 0; bottom: 0; background: rgba(164,201,255,.13); border: 1px dashed rgba(164,201,255,.55); }
-.canvas .sit { font-size: 11px; color: var(--m-primary); letter-spacing: .3px; min-height: 14px; transition: opacity 160ms var(--ease); }
+.canvas .sit { font-size: calc(11px * var(--tx, 1)); color: var(--m-primary); letter-spacing: .3px; min-height: 14px; transition: opacity 160ms var(--ease); }
 .canvas .sit:empty { display: none; } /* no situation line: its room goes to the phones */
 .dev .dv-video { position: absolute; left: 0; right: 0; top: 0; height: 34%; transition: height .5s var(--ease); overflow: hidden; }
 .dev.land .dv-video { height: 100%; }
@@ -226,7 +226,7 @@
 .duo7.gen.capside .dl7 + .dl7 { grid-template-columns: min-content auto; grid-template-areas: "dev ." "dev pill" "dev cap"; }
 .duo7.gen.capside .dl7 > .sf7 { align-self: start; }
 .duo7.gen.capside .dl7 > span { justify-self: center; }
-.duo7.gen.capside .dl7 > .sf7 { width: 80px; min-width: 0; font-size: 12px; line-height: 15px; margin: 0; -webkit-line-clamp: 5; hyphens: manual; text-align: center; }
+.duo7.gen.capside .dl7 > .sf7 { width: 80px; min-width: 0; font-size: calc(12px * var(--tx, 1)); line-height: 15px; margin: 0; -webkit-line-clamp: 5; hyphens: manual; text-align: center; }
 /* a long label gets smaller text but keeps the box height of a short one (Max, Nov 24: in Play next in queue
    type the phone under a long label sat a little higher, and the phones moved up or down from option to
    option). A label is its trimmed cap height (Roboto .711 em, motion.css text-box) plus .42 em above and
@@ -242,16 +242,16 @@
 .duo7.gen .dl7 > span.ask:empty { display: none; }
 .ctl .opt.nudge7 { animation: nudge7 .9s var(--ease) 2; }
 @keyframes nudge7 { 50% { border-color: var(--m-primary, #3ea6ff); box-shadow: 0 0 0 2px rgba(62,166,255,.35); } }
-.sf7 { font-size: 11px; line-height: 13px; color: #ddd; text-align: center; text-wrap: balance; overflow-wrap: break-word; hyphens: auto; min-height: 13px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; width: 100%; min-width: 110px; margin-top: 2px; }
+.sf7 { font-size: calc(11px * var(--tx, 1)); line-height: 13px; color: #ddd; text-align: center; text-wrap: balance; overflow-wrap: break-word; hyphens: auto; min-height: 13px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; width: 100%; min-width: 110px; margin-top: 2px; }
 /* a comparison told in words (textScen): a plain card the size of a phone */
 /* a side that is words only, no phone (Post buttons layout) */
 .dev.txt7 { border: 0; background: transparent; box-shadow: none; overflow: visible; }
-.dev.txt7 .say7 { position: absolute; inset: 0; display: grid; align-content: center; justify-items: center; gap: 6px; text-align: center; color: #fff; font-size: 9px; line-height: 1.3; text-wrap: balance; }
-.dev.txt7 .say7 b { font-size: 11px; font-weight: 600; }
+.dev.txt7 .say7 { position: absolute; inset: 0; display: grid; align-content: center; justify-items: center; gap: 6px; text-align: center; color: #fff; font-size: calc(9px * var(--tx, 1)); line-height: 1.3; text-wrap: balance; }
+.dev.txt7 .say7 b { font-size: calc(11px * var(--tx, 1)); font-weight: 600; }
 .dev.txt7 .say7 span { color: #e8e8e8; }
 .dev.card7 { border: 1px solid #3a3a3a; border-radius: 10px; background: #1b1b1b; }
-.dev.card7 .tx7 { position: absolute; inset: 0; padding: 10px 8px; display: grid; align-content: start; gap: 7px; font-size: 8px; line-height: 1.3; color: #ddd; }
-.dev.card7 .tx7 b { font-size: 9.5px; color: #fff; margin-bottom: 2px; }
+.dev.card7 .tx7 { position: absolute; inset: 0; padding: 10px 8px; display: grid; align-content: start; gap: 7px; font-size: calc(8px * var(--tx, 1)); line-height: 1.3; color: #ddd; }
+.dev.card7 .tx7 b { font-size: calc(9.5px * var(--tx, 1)); color: #fff; margin-bottom: 2px; }
 .dev.card7 .tx7 div { position: relative; padding-left: 8px; }
 .dev.card7 .tx7 div::before { content: ""; position: absolute; left: 0; top: .5em; width: 3px; height: 3px; border-radius: 50%; background: #aaa; }
 .duo7.gen > .dl7 > .sf7:empty { display: none; } /* no caption: the phones get its room */

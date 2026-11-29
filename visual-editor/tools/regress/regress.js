@@ -2519,6 +2519,128 @@ const CHECKS = [
     },
   },
   {
+    name: "menu-filters-are-toggles-of-the-real-menu-items",
+    report: "Nov 29: Library / You bottom menu filter and Feed flyout menu filter still had a box to type names in",
+    async run() {
+      const { p, ctx, errors } = await open();
+      const r = await p.evaluate(async () => {
+        const out = {};
+        for (const [k, sw] of [["morphe_hide_account_menu_filter_strings", "morphe_hide_account_menu"], ["morphe_hide_feed_flyout_menu_filter_strings", "morphe_hide_feed_flyout_menu"]]) {
+          setPicker(false); setPref(sw, true); setPref(k, ""); commit(); goToSetting(k); await new Promise(r => setTimeout(r, 1200));
+          const row = document.querySelector(`[data-row="${k}"]`);
+          const names = [...row.querySelectorAll(".lchn")].map(e => e.textContent.trim());
+          const box = !!row.querySelector("input.lin");
+          // hide one item with its toggle: the value holds its name and the menu drawn in the preview loses it
+          const t = [...row.querySelectorAll("[data-lch]")].find(b => b.dataset.lch === (k.includes("account") ? "Time watched" : "Share"));
+          t && t.click(); await new Promise(r => setTimeout(r, 1500));
+          const shown = [...document.querySelectorAll("#stage .dev div, #canvas .dev div")].filter(e => e.getBoundingClientRect().height > 2 && !e.closest(".gone7") && e.children.length <= 2).map(e => e.textContent.trim());
+          out[k] = { names, box, value: String(V(k)), title: row.querySelector(".ttl")?.textContent.trim(), stillDrawn: shown.includes(k.includes("account") ? "Time watched" : "Share") };
+        }
+        return out;
+      });
+      const bad = [];
+      for (const [k, x] of Object.entries(r)) {
+        const want = k.includes("account") ? ["Your videos", "Time watched", "Get YouTube Premium"] : ["Save to Watch later", "Share", "Not interested", "Report"];
+        if (x.box) bad.push(`${k}: still has a box to type in`);
+        if (!want.every(n => x.names.includes(n))) bad.push(`${k}: toggles ${JSON.stringify(x.names)} miss some of ${want.join(", ")}`);
+        if (!/Time watched|Share/.test(x.value)) bad.push(`${k}: the toggle did not write the name (${JSON.stringify(x.value)})`);
+        if (x.stillDrawn) bad.push(`${k}: the hidden item is still drawn in the preview`);
+        if (/filter/i.test(x.title || "")) bad.push(`${k}: titled "${x.title}" like the switch above it`);
+      }
+      ok(!errors.length, errors.join(" | "));
+      ok(!bad.length, bad.join("\n"));
+      await ctx.close();
+    },
+  },
+  {
+    name: "feed-home-grouped-without-raw-or-repeated-titles",
+    report: "Nov 29: Feed > Home seemed to repeat items and was grouped poorly",
+    async run() {
+      const { p, ctx } = await open();
+      const r = await p.evaluate(async () => {
+        setPicker(false); goToSetting("morphe_hide_youtube_doodles"); await new Promise(r => setTimeout(r, 1500));
+        const heads = [...document.querySelectorAll("#list .subhead")].map(e => e.textContent.trim());
+        const rows = [...document.querySelectorAll("#list [data-row]")].filter(r => !r.closest(".kids:not(.open)"));
+        const titles = rows.map(r => { const sh = r.closest(".shared")?.querySelector(".shead")?.textContent.trim() || r.querySelector(".over")?.textContent.trim() || ""; return [sh, r.querySelector(".ttl")?.textContent.replace(/\d+$/, "").trim()]; });
+        const raw = titles.filter(([, t]) => /^(hide|show|disable|enable) [a-z_ ]+$/.test(t || "") && t === t.toLowerCase());
+        const seen = new Map(), dup = [];
+        for (const [sh, t] of titles) { const key = sh + "|" + t; if (seen.has(key)) dup.push(key); seen.set(key, 1); }
+        return { heads, raw, dup };
+      });
+      ok(r.heads.length >= 8, `Feed > Home has only ${r.heads.length} headings: ${r.heads.join(", ")}`);
+      ok(!r.raw.length, `rows titled with a raw setting name: ${r.raw.map(x => x[1]).join(", ")}`);
+      ok(!r.dup.length, `titles repeated in the same group: ${r.dup.join(", ")}`);
+      await ctx.close();
+    },
+  },
+  {
+    name: "editor-text-larger-controls-same-size",
+    report: "Nov 29: text of the redesign 10% larger, controls not larger; live previews keep their sizes",
+    async run() {
+      const bad = [];
+      for (const th of ["clean", "glass", "yt"]) {
+        const { p, ctx } = await open();
+        const r = await p.evaluate(async th => {
+          if (th !== "clean") { theme = th; applyTheme(); }
+          setPicker(false); goToSetting("morphe_hide_cast_button"); await new Promise(r => setTimeout(r, 1500));
+          const app = $("app"), m = () => {
+            const t = document.querySelector("#list .row .ttl"), tg = document.querySelector("#list .lt7, #list .sw"), tab = document.querySelector("#tabs .tab7"), st = document.querySelector("#stage [style*='font-size']");
+            return { t: parseFloat(getComputedStyle(t).fontSize), tg: tg.getBoundingClientRect().width, tgh: tg.getBoundingClientRect().height, tab: tab.getBoundingClientRect().height, st: st ? parseFloat(getComputedStyle(st).fontSize) : 0 };
+          };
+          const now = m(); app.style.setProperty("--tx", "1"); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); const base = m(); app.style.removeProperty("--tx");
+          return { now, base };
+        }, th);
+        const { now, base } = r;
+        if (Math.abs(now.t / base.t - 1.1) > .02) bad.push(`${th}: a card title is ${now.t}px, ${base.t}px at the old size (not 10% larger)`);
+        if (Math.abs(now.tg - base.tg) > 1.5 || Math.abs(now.tgh - base.tgh) > .5) bad.push(`${th}: a toggle changed size with the text (${base.tg.toFixed(1)} to ${now.tg.toFixed(1)}px wide)`);
+        if (Math.abs(now.tab - base.tab) > .5) bad.push(`${th}: the tabs got taller`);
+        if (now.st !== base.st) bad.push(`${th}: text in the live preview changed size (${base.st} to ${now.st}px)`);
+        await ctx.close();
+      }
+      ok(!bad.length, bad.join("\n"));
+    },
+  },
+  {
+    name: "colour-picker-buttons-one-size",
+    report: "Nov 29: Translated text color: OK, Cancel and Default were not the same size",
+    async run() {
+      const bad = [];
+      for (const th of ["clean", "glass", "yt"]) {
+        const { p, ctx } = await open();
+        const r = await p.evaluate(async th => {
+          if (th !== "clean") { theme = th; applyTheme(); }
+          setPicker(false); setPref("morphe_live_chat_translate", true); setPref("morphe_live_chat_translate_use_color", true); commit(); goToSetting("morphe_live_chat_translate_color"); await new Promise(r => setTimeout(r, 1200));
+          colorPop("morphe_live_chat_translate_color"); await new Promise(r => setTimeout(r, 600));
+          return [...document.querySelectorAll("#dlgBox .acts .dbtn")].map(b => { const q = b.getBoundingClientRect(), cs = getComputedStyle(b); return [b.textContent.trim(), Math.round(q.width), Math.round(q.height), cs.backgroundColor]; });
+        }, th);
+        if (r.length !== 3) { bad.push(`${th}: ${r.length} buttons`); continue; }
+        const [w, h] = [r.map(x => x[1]), r.map(x => x[2])];
+        if (Math.max(...w) - Math.min(...w) > 2 || Math.max(...h) - Math.min(...h) > 1) bad.push(`${th}: ${r.map(x => `${x[0]} ${x[1]}x${x[2]}`).join(", ")}`);
+        if (th !== "yt" && new Set(r.slice(1).map(x => x[3])).size > 1) bad.push(`${th}: Cancel and Default look different (${r.map(x => x[3]).join(" / ")})`);
+        await ctx.close();
+      }
+      ok(!bad.length, bad.join("\n"));
+    },
+  },
+  {
+    name: "snackbar-both-themes-and-locks-say-what-unlocks",
+    report: "Nov 29: the light snackbar colour and the locked theme custom colours were confusing next to the other options",
+    async run() {
+      const { p, ctx } = await open();
+      const r = await p.evaluate(async () => {
+        setPicker(false); setPref("morphe_custom_snackbar_theme", true); setPref("morphe_custom_snackbar_color_dark", "#123456"); setPref("morphe_custom_snackbar_color_light", "#FFD6E0"); commit();
+        goToSetting("morphe_custom_snackbar_corner_radius"); await new Promise(r => setTimeout(r, 1500));
+        const bgs = [...document.querySelectorAll('#stage [data-k="morphe_hide_snackbar"] > div, #stage [data-k="morphe_hide_snackbar"]')].map(e => getComputedStyle(e).backgroundColor);
+        setPref("morphe_theme_color_dark", "PURE_BLACK"); commit(); goToSetting("morphe_theme_color_dark_custom"); await new Promise(r => setTimeout(r, 1500));
+        const need = document.querySelector('[data-row="morphe_theme_color_dark_custom"] .need3')?.textContent.trim() || "";
+        return { bgs, need };
+      });
+      ok(r.bgs.some(b => b.includes("18, 52, 86")) && r.bgs.some(b => b.includes("255, 214, 224")), `the snackbar preview does not show both theme colours at once: ${r.bgs.join(" | ")}`);
+      ok(/Custom/.test(r.need), `the locked custom dark colour does not say it needs Custom: "${r.need}"`);
+      await ctx.close();
+    },
+  },
+  {
     name: "gesture-hint-not-stuck",
     report: "Nov 25 (12:49): the 'Pull up for precise seeking' pill stayed on screen in Slide to seek, Precise seeking gesture and others",
     async run() {

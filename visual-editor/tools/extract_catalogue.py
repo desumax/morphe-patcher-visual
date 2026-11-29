@@ -601,6 +601,9 @@ for key, p in PREFS.items():
         "subScreen": o["subScreen"],
         "subScreenTitle": STRINGS.get((o["subScreen"] or "") + "_title"),
         "category": o["category"],
+        # the heading Morphe draws over a category ("Blocklist: High confidence"): rows of two categories with
+        # the same title ("Hide videos in Home") are told apart by it
+        **({"categoryTitle": STRINGS[o["category"] + "_title"]} if o["category"] and STRINGS.get(o["category"] + "_title") else {}),
         "patch": o["patch"],
         "patchDescription": o["patchDescription"],
         "sourceFile": o["file"],

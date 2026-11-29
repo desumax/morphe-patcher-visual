@@ -554,7 +554,7 @@ function stateChip(k) {
 }
 function summaryFor(k) { const p = PREF[k]; const v = V(k);
   // a list drawn as toggles (listChoices): Morphe's "Enter ... separated by new lines" would ask for typing
-  if (p.type === "string" && isListBox(k) && !listJSON(k) && !listNumeric(k) && listNames(k)) return "Hide takes out everything whose title contains the name";
+  if (p.type === "string" && isListBox(k) && !listJSON(k) && !listNumeric(k) && listNames(k)) return LIST_WHOLE.has(k) ? "Hide takes out the item with exactly this name" : "Hide takes out everything whose title contains the name";
   if (p.type === "boolean") return cleanSum(k, fmtSum(k, (v ? p.summaryOn : p.summaryOff) || p.summary || "")); return fmtSum(k, p.summary || ""); }
 // "Disable X" reads "X" in the clean design, with On on the left and Off on the right, but Morphe's
 // description still tells what turning it on does ("Disables playlist and live chat panels from opening
@@ -665,7 +665,18 @@ function listItems(k, from = V(k)) {
 // one switched to Show keeps its toggle until the editor reloads. The names are read from the description, of
 // the setting or of its parent, so a name Morphe adds there shows up on its own.
 const lchOff = {}; // names switched to Show in this visit that aren't Morphe's: their toggles stay
+// Menus whose filter takes the names of YouTube's own menu items, which Morphe's description does not list:
+// the items those menus really have (YouTube's English names). LayoutComponentsFilter: the Library / You
+// bottom menu hides an item whose name CONTAINS a line (hideAccountItem; Downloads is a video lockup the name
+// can't reach, it has its own switch), the feed flyout menu one whose WHOLE name is a line, any case
+// (isFlyoutMenuFiltered). Max, Nov 29: toggles of the real items, no box to type in.
+const LIST_NAMES = {
+  morphe_hide_account_menu_filter_strings: ["Your videos", "Your movies", "Your Premium benefits", "Your clips", "Your courses", "Time watched", "Get YouTube Premium", "Purchases and memberships", "Your data in YouTube", "Help & feedback"],
+  morphe_hide_feed_flyout_menu_filter_strings: ["Play next in queue", "Add to queue", "Save to Watch later", "Save to playlist", "Download video", "Share", "Not interested", "Don't recommend channel", "Report"],
+};
+const LIST_WHOLE = new Set(["morphe_hide_feed_flyout_menu_filter_strings"]); // the whole name must match
 function listNames(k) {
+  if (LIST_NAMES[k]) return LIST_NAMES[k];
   const src = [PREF[k].summary, ...(PREF[k].parents || []).map(x => PREF[x.key]?.summary)].map(t => /\(e\.g\.,?\s*([^)]+)\)/i.exec(String(t || ""))).find(Boolean);
   return src ? src[1].split(",").map(x => x.trim().replace(/\.$/, "")).filter(Boolean) : null;
 }
@@ -675,7 +686,9 @@ function listChoices(k, dis) {
   const tog = (t, on) => design === "clean"
     ? `<button class="lt7" role="switch" data-lch="${esc(t)}" aria-checked="${on}" data-at="${on ? "l" : "r"}" data-tone="${on ? "neg" : "pos"}" ${dis} aria-label="${esc(t)}: ${on ? "Hide" : "Show"}"><i></i><span>Hide</span><span>Show</span></button>`
     : `<button class="sw" role="switch" data-lch="${esc(t)}" aria-checked="${on}" ${dis} aria-label="Hide ${esc(t)}"></button>`;
-  return `<div class="ctl lch2" data-lst="${k}">${all.map(t => `<span class="lchc"><span class="lchn">${esc(t)}</span>${tog(t, items.includes(t))}</span>`).join("")}</div>`;
+  // long names (menu items) one to a line, so they are read whole instead of cut (Max, Nov 29)
+  const one = all.reduce((n, t) => n + t.length, 0) / Math.max(1, all.length) > 12;
+  return `<div class="ctl lch2${one ? " one" : ""}" data-lst="${k}">${all.map(t => `<span class="lchc"><span class="lchn">${esc(t)}</span>${tog(t, items.includes(t))}</span>`).join("")}</div>`;
 }
 function listChoose(k, t) {
   const items = listItems(k), i = items.indexOf(t);
@@ -710,6 +723,19 @@ const whereOf = x => { const s = sectionOf(x); return s !== section ? ` (${esc(S
 function shortNeed(k) {
   if (!classicParentsOk(k)) { const b = PREF[k].parents.find(x => x.mode === "not" ? !!state[x.key] : !state[x.key]) || PREF[k].parents[0]; return `Parent setting must be ${stateWord(b.key, b.mode !== "not")}`; }
   if (needsTablet(k)) return "Only on tablets and large screens";
+  // what unlocks it, named (Max, Nov 29: "Parent setting must be enabled" under a theme whose custom colour
+  // needs the choice Custom read as a switch somewhere else)
+  const c = unmetClauses(k)[0], keys = c ? [...new Set([...c.matchAll(/S\("([^"]+)"\)/g)].map(m => m[1]))].filter(x => PREF[x] && inVersion(x)) : [];
+  if (keys.length === 1) {
+    const x = keys[0], vals = [...new Set([...c.matchAll(new RegExp(`S\\("${x}"\\)\\)?\\s*===?\\s*"([^"]*)"`, "g"))].map(m => m[1]))];
+    const ls = vals.map(v => (PREF[x].entries || entriesFor(x) || []).find(e => String(e.value) === v)?.label).filter(Boolean);
+    if (ls.length) return `Needs ${ls.map(l => `“${l}”`).join(" or ")} in ${shownTitle(x)}`;
+    if (PREF[x].type === "boolean") return `Needs ${shownTitle(x)} ${stateWord(x, !new RegExp(`!\\s*\\(?S\\("${x}"`).test(c))}`;
+  } else if (keys.length > 1 && c.includes("||")) {
+    // one value in any of several settings (a Speed swipe zone on the left, right or top): they are marked
+    const ls = [...new Set(keys.flatMap(x => [...c.matchAll(new RegExp(`S\\("${x}"\\)\\)?\\s*===?\\s*"([^"]*)"`, "g"))].map(m => (PREF[x].entries || entriesFor(x) || []).find(e => String(e.value) === m[1])?.label)))];
+    if (ls.length === 1 && ls[0]) return `Needs “${ls[0]}” in one of the marked settings`;
+  }
   return /S\("/.test(String(PREF[k].availability || "")) ? "Parent setting must be enabled" : "Not available with the current settings";
 }
 function needText(k) {
@@ -836,7 +862,7 @@ function colorPop(k) {
       ${alpha ? `<div class="cpbar cpalpha" data-cp="a" role="slider" aria-label="Opacity"><i class="cpknob"></i></div>` : ""}
       <div class="cprow"><span class="cpsw" title="Before" style="--c:${colCss(before ?? PREF[k].default)}"></span><span class="cpsw now"></span><input class="cphex" id="cpHex" spellcheck="false" autocomplete="off" maxlength="${alpha ? 9 : 7}" aria-label="Hex colour"></div>
     </div>
-    <div class="acts cpacts"><button class="dbtn primary" id="cpOk">OK</button><button class="dbtn tonal" id="dBack">Cancel</button><button class="dbtn text" id="cpDef">Default</button></div>`, { low: true });
+    <div class="acts cpacts"><button class="dbtn primary" id="cpOk">OK</button><button class="dbtn tonal" id="dBack">Cancel</button><button class="dbtn tonal" id="cpDef">Default</button></div>`, { low: true });
   const box = $("dlgBox"), pk = box.querySelector(".cpk"), hx = $("cpHex");
   const draw = (typed) => {
     const [r, g, b] = hsv2rgb(c.h, c.s, c.v), col = `rgb(${r},${g},${b})`;
@@ -1097,6 +1123,9 @@ function resumeSlide() {
 // the title a row shows in the list: shortened in a two-column family, the family's word added to its parent
 function rowTitle(k) {
   if (FAMILY[k]) return AREA_OVER[k] || areaTitle(shownTitle(k), FAMILY[k]);
+  // a sub-setting Morphe titles like the switch it sits under ("Library / You bottom menu filter" twice, once
+  // as "Enable ..."): it holds what the switch filters, so it is called that (Max, Nov 29: titles repeated)
+  const up = DIRECT_PARENT[k]; if (up && !FAMILY[up] && shownTitle(up) === shownTitle(k)) return listNames(k) ? "Items" : "Filter";
   const pw = DIRECT_PARENT[k] && compactWord(DIRECT_PARENT[k]); if (pw) return dropWord(shownTitle(k), pw);
   const w = compactWord(k); return w ? withWord(shownTitle(k), w) : shownTitle(k);
 }
@@ -1154,7 +1183,12 @@ function rowHTML(k, live) {
 // ("Filter bar") above its own. Rows of one such family that end up next to each other share one card
 // with that title once (Max, Nov 24: five small "Filter bar" titles in a row were redundant). Any family
 // Morphe groups this way gets it (shareCards), wherever its rows land; a lone row keeps its small title.
-const overOf = k => /^(hide|show) in /i.test(title(k)) && PREF[k] && PREF[k].subScreenTitle ? PREF[k].subScreenTitle : "";
+// Rows Morphe tells apart only by the category heading above them ("Hide videos in Home" under Blocklist and
+// again under Warnlist: Max, Nov 29, titles repeated) carry that heading the same way.
+const twinTitled = k => { const p = PREF[k]; return !!p && !!p.categoryTitle && Object.values(PREF).some(q => q !== p && q.subScreen === p.subScreen && q.categoryTitle && q.categoryTitle !== p.categoryTitle && q.title === p.title); };
+// (Shorts' "Hide in Home feed & related videos" sits in Feed > Home, away from the other Shorts places: it says "Shorts")
+const OVER_AWAY = { morphe_hide_shorts_home: "Shorts" };
+const overOf = k => OVER_AWAY[k] || (/^(hide|show) in /i.test(title(k)) && PREF[k] && PREF[k].subScreenTitle ? PREF[k].subScreenTitle : twinTitled(k) ? PREF[k].categoryTitle : "");
 function shareCards(cards) {
   const keyOf = t => { const r = /^<div class="row[^"]*" data-row="([^"]+)"/.exec(t); return r ? r[1] : null; };
   const out = [];
@@ -1186,6 +1220,22 @@ const LAYOUT = {
     ["Swipe to seek", ["swipe_seek"]],
     ["Entering and leaving fullscreen", ["open_videos_fullscreen", "exit_fullscreen", "force_fullscreen_landscape", "disable_fullscreen_dragged_down_gesture", "disable_fullscreen_pulled_up_gesture", "disable_fullscreen_sliding_down_gesture"]],
     ["Pinch to zoom", ["disable_fullscreen_zoom_gesture", "restore_pinch_to_zoom"]],
+  ],
+  // Feed > Home holds Morphe's whole Feed screen, which lists its switches A to Z (Max, Nov 29: items seemed
+  // to repeat and were grouped poorly): grouped by where each one acts in YouTube, read from Morphe's code
+  feed: [
+    ["Top of the feed", ["hide_youtube_doodles", "hide_latest_videos_button", "disable_auto_feed_refresh", "hide_filter_bar_in_feed", "hide_filter_bar_in_search", "hide_filter_bar_in_related_videos", "hide_filter_bar_in_history", "hide_filter_bar_in_comments"]],
+    ["Videos in the feed", ["feed_card_layout", "hide_video_thumbnail", "hide_seekbar_thumbnail", "feed_watch_later_button", "hide_view_count", "feed_view_count", "hide_upload_time", "hide_video_labels", "restore_original_titles", "hide_live_streams", "open_channel_of_live_avatar", "hide_notify_me_button"]],
+    ["Tapping a video", ["playback_in_feeds", "feed_long_press_menu", "queue_type"]],
+    ["Video menu (⋮)", ["hide_feed_flyout_menu", "ask_summarize_flyout_menu", "feed_download_flyout_button", "ads_channel_whitelist_flyout_menu", "playback_speed_channel_whitelist_flyout_menu"]],
+    ["Shelves and sections", ["hide_shorts_home", "hide_horizontal_shelves", "hide_mix_playlists", "hide_movies_section", "hide_ticket_shelf", "hide_playables", "hide_surveys", "hide_compact_banner"]],
+    ["Community posts", ["hide_community_posts", "hide_post_like_dislike_buttons", "hide_post_comment_button", "hide_post_share_button", "hide_post_comments_preview", "post_buttons_layout", "post_image_download", "post_translate"]],
+    ["Search", ["hide_floating_microphone_button", "hide_search_term_thumbnails", "hide_you_may_like_section", "hide_artist_cards", "hide_album_cards", "hide_channel_buttons", "hide_image_shelf", "hide_web_search_results", "hide_show_more_button", "hide_help_feedback_menu"]],
+    ["Subscriptions and notifications", ["hide_subscribed_channels_bar", "hide_notifications_menu_header", "hide_invite_to_message_card"]],
+    ["You tab", ["hide_account_menu", "hide_handle", "hide_history_shelf", "hide_get_premium_button"]],
+    ["Playlists", ["playlist_long_press_drag", "playlist_wide_drag_handles", "playlist_hide_removal_snackbar", "hide_unavailable_videos_hidden_banner"]],
+    ["Keyword filter", ["hide_keyword_content_home", "hide_keyword_content_subscriptions", "hide_keyword_content_search", "hide_keyword_content_comments", "hide_keyword_content_about_whole_words", "hide_keyword_content_about"]],
+    ["AI channel filter", ["hide_aislist_blocklist_home", "hide_aislist_blocklist_search", "hide_aislist_warnlist_home", "hide_aislist_warnlist_search", "aislist_submit_flyout_menu", "hide_aislist_about", "hide_aislist_attribution"]],
   ],
 };
 function stagePositions() {
