@@ -206,33 +206,54 @@ scen("feed", "feed_view_count", (box, on) => {
 // picture as the menu filter it sits under). LayoutComponentsFilter: with "Enable Library / You bottom menu
 // filter" on, items whose name contains a line of the filter are removed (hideAccountItem, any case);
 // Downloads is a video lockup the name filter can't match, so it has its own switch.
-const YOU_MENU = [["play", "Your videos"], ["dl", "Downloads"], ["tv", "Your movies & TV"], ["timer", "Time watched"], ["shop", "Get YouTube Premium"], ["help", "Help & feedback"]];
+// Every item the filter's toggles name is drawn where it sits in the You tab (Max, Nov 29: "unknown how they look,
+// how they are organized and where"), in its section: what you made, what you pay for, your account.
+// "Your Premium benefits" takes Get YouTube Premium's place for a Premium member.
+const YOU_MENU = [[["play", "Your videos"], ["dl", "Downloads"], ["tv", "Your movies & TV"], ["clip", "Your clips"], ["music", "Your courses"]], [["shop", "Get YouTube Premium"], ["dollar", "Purchases and memberships"]], [["timer", "Time watched"], ["eye", "Your data in YouTube"], ["help", "Help & feedback"]]];
 const youFilter = v => String(v || "").split("\n").map(x => x.trim()).filter(Boolean);
+// The toggle just switched (or the name just tapped, lchPeek in list.js): that item alone is marked and leaves
+// (Hide) or comes back (Show) where it sits; the items the filter already removes are gone from the start.
+// With nothing just switched, every item the filter removes is marked and leaves, as before.
+function menuFocus(k, v, prev) {
+  if (lchPeek && lchPeek.k === k && performance.now() - lchPeek.t < 4000) return lchPeek.name;
+  if (prev === undefined) return null;
+  const a = youFilter(v), b = youFilter(prev), d = [...a.filter(x => !b.includes(x)), ...b.filter(x => !a.includes(x))];
+  return d.length === 1 ? d[0] : null;
+}
+function menuMarks(dev, focus, hit) {
+  const t = [...dev.querySelectorAll(".tgt7")], f = focus ? t.filter(e => hit([focus])(e.dataset.it)) : [];
+  // a menu longer than the phone starts scrolled so the marked item is in view, as a person scrolls to it
+  const out = f.filter(e => e.dataset.out), back = f.filter(e => !e.dataset.out);
+  if (f.length) t.filter(e => !out.includes(e)).forEach(e => e.classList.add("gone7", "instant7"));
+  const pg = dev.querySelector(".pg7"), low = Math.max(0, ...(f.length ? f : t).map(e => { e.classList.remove("gone7"); const b = e.offsetTop + e.offsetHeight; if (back.includes(e)) e.classList.add("gone7"); return b; }));
+  if (pg && low > dev.clientHeight - 10) pg.style.transform = `translateY(${-Math.ceil(low - dev.clientHeight + 14)}px)`;
+  if (!f.length) { markGone(t, true); return; }
+  markGone(out, true); markGone(back, false, { reveal: true });
+}
 function youMenuScen(key, plan) {
-  scen("feed", key, (box, v) => {
-    const { sit, gone } = plan(v);
-    situation(sit);
-    const rows = YOU_MENU.map(([i, t, sub]) => { const h = item7(i, sub ? `${t}<span style="color:#aaa"> · ${sub}</span>` : t); return gone(t) ? tgt7(h) : h; }).join("");
-    box.innerHTML = device("port", pageRows(you7(`<div><b style="font-size:7px">History</b><div style="display:flex;gap:3px;margin-top:2px">${[2, 4, 6].map(i => `<div style="width:26px;height:15px;border-radius:2px;background:${ART[i]};flex:none"></div>`).join("")}</div></div><div style="display:grid;gap:1px">${rows}</div>`)));
-    markGone(box.querySelectorAll(".dev .tgt7"), true);
+  scen("feed", key, (box, v, prev) => {
+    const { gone, focus, was } = plan(v, prev);
+    const prem = focus && /premium benefits/i.test(focus);
+    const row = ([i, t]) => { if (prem && t === "Get YouTube Premium") { i = "spark"; t = "Your Premium benefits"; } const h = item7(i, t), g = gone(t), w = was ? was(t) : g; return g || w ? `<div class="tgt7" data-it="${esc(t)}"${g ? ' data-out="1"' : ""}>${h}</div>` : h; };
+    const secs = YOU_MENU.map(sec => `<div style="display:grid;gap:0">${sec.map(row).join("")}</div>`).join(`<div style="height:1px;background:#2a2a2a;margin:1px 0"></div>`);
+    box.innerHTML = device("port", pageRows(you7(`<div style="display:grid;gap:2px">${secs}</div>`)));
+    menuMarks(box.querySelector(".dev"), focus, nameHit);
     return "";
   });
 }
-const nameHit = names => t => names.some(n => t.toLowerCase().includes(n.toLowerCase()));
+const nameHit = names => t => names.some(n => String(t).toLowerCase().includes(n.toLowerCase()));
 // the filter's own lines when it has some, otherwise an example of what it does
-const youNames = () => { const n = youFilter(V("morphe_hide_account_menu_filter_strings")); return n.length ? { names: n, own: true } : { names: ["Premium", "Time watched"], own: false }; };
+const youNames = () => { const n = youFilter(V("morphe_hide_account_menu_filter_strings")); return n.length ? n : ["Premium", "Time watched"]; };
 youMenuScen("hide_account_menu", on => {
-  const { names, own } = youNames(), dl = !!V("morphe_hide_account_menu_downloads");
-  if (!on) return { sit: "The You tab's menu", gone: () => false };
-  return { sit: `${own ? "Filter" : "Filter, for example"}: ${names.join(", ")}${dl ? " and Downloads" : ""}`, gone: t => nameHit(names)(t) || (dl && t === "Downloads") };
+  const names = youNames(), dl = !!V("morphe_hide_account_menu_downloads");
+  return { gone: t => !!on && (nameHit(names)(t) || (dl && t === "Downloads")) };
 });
-youMenuScen("hide_account_menu_filter_strings", v => {
-  const names = youFilter(v);
-  if (names.length) return { sit: `Filter: ${names.join(", ")}`, gone: nameHit(names) };
-  const ex = ["Premium", "Time watched"]; // empty: what two lines would do
-  return { sit: `Lines like ${ex.join(" and ")} remove those items`, gone: nameHit(ex) };
+youMenuScen("hide_account_menu_filter_strings", (v, prev) => {
+  const focus = menuFocus("morphe_hide_account_menu_filter_strings", v, prev);
+  const names = youFilter(v).length || focus ? youFilter(v) : ["Premium", "Time watched"]; // empty: what two lines would do
+  return { gone: nameHit(names), focus, was: focus ? t => nameHit([focus])(t) : null };
 });
-youMenuScen("hide_account_menu_downloads", on => ({ sit: "The You tab's menu", gone: t => !!on && t === "Downloads" }));
+youMenuScen("hide_account_menu_downloads", on => ({ gone: t => !!on && t === "Downloads" }));
 // The comments carousel under a video (CommentsFilter.onCommentsLoaded: video_metadata_carousel): the comments
 // box is a row of pages you swipe sideways, titled Comments, Ask, Community, Hype, Listen. With "Enable comments
 // carousel filter" on, every page whose title contains a line of "Comments carousel filter" is taken out
@@ -276,28 +297,29 @@ carouselScen("hide_comments_carousel_filter_strings", v => {
   if (names.length) return { cap: `Pages titled ${names.join(", ")} leave the carousel`, gone: t => names.some(n => t.includes(n)) };
   return { cap: "Lines like Ask and Hype take those pages out", gone: t => t === "Ask" || t === "Hype" };
 });
-hidePage("feed", "hide_album_cards", "Searching for an artist", search7("midnight tapes", tgt7(`<div style="display:flex;gap:4px;align-items:center;padding:3px;border-radius:3px;background:#1b1b1b"><div style="width:22px;height:22px;background:${ART[6]};border-radius:2px;flex:none"></div><div style="font-size:6.5px">Neon Fjord<div style="font-size:5.5px;color:#aaa">Album · 2025</div></div></div>`) + row7(2, "Midnight Tapes live") + row7(3, "Lo-fi to study to")));
+// LayoutComponentsFilter.hideAlbumCard (album_card): the album cards under the artist description on an artist's channel
+hidePage("feed", "hide_album_cards", "", `<div style="height:26px;margin:-6px -6px 0;background:${ART[6]}"></div><div style="display:flex;gap:5px;align-items:center"><span style="width:18px;height:18px;border-radius:50%;background:${AV[4]};flex:none"></span><div style="font-size:7px"><b>Midnight Tapes</b><div style="font-size:5.5px;color:#aaa">Artist · 1.1M subscribers</div></div></div><div style="font-size:6px;color:#ccc">Lo-fi duo from Bergen making tapes since 2019.</div>` + tgt7(`<div style="display:flex;gap:4px">${[6, 2, 5].map((i, n) => `<div style="flex:none;width:28px"><div style="width:28px;height:28px;border-radius:2px;background:${ART[i]}"></div><div style="font-size:5.5px;margin-top:1px">${["Neon Fjord", "Night Bus", "Tapes I"][n]}</div></div>`).join("")}</div>`) + row7(2, "Midnight Tapes live") + row7(3, "Lo-fi to study to"));
 hidePage("feed", "hide_artist_cards", "Searching for an artist", search7("midnight tapes", tgt7(`<div style="display:flex;gap:5px;align-items:center;padding:3px;border-radius:3px;background:#1b1b1b"><span style="width:22px;height:22px;border-radius:50%;background:${AV[4]};flex:none"></span><div style="font-size:6.5px">Midnight Tapes<div style="font-size:5.5px;color:#aaa">Artist · 1.1M subscribers</div></div></div>`) + row7(2, "Midnight Tapes live") + row7(3, "Lo-fi to study to")));
 hidePage("feed", "hide_channel_buttons", "A channel row in search", search7("fjord timber", `<div style="display:flex;gap:5px;align-items:center"><span style="width:14px;height:14px;border-radius:50%;background:${AV[0]};flex:none"></span><div style="font-size:6.5px;line-height:1.15;flex:1;min-width:0">Fjord<div style="font-size:5.5px;color:#aaa">412K</div></div>${tgt7(`<span style="display:inline-block;padding:2px 5px;border-radius:6px;background:#f1f1f1;color:#000;font-size:6px">Subscribe</span>`, 1)}</div>` + row7(3, "Building a tiny cabin")));
 hidePage("feed", "hide_compact_banner", "Home feed: a small banner and the empty dividers", feed7(tgt7(`<div style="display:flex;gap:4px;align-items:center;padding:3px 4px;border-radius:4px;background:#1f2a3a;font-size:6px">${ico7("info", 8)}<span style="flex:1">Your feed is paused. <span style="color:#3ea6ff">Turn on history</span></span>${ico7("close", 7)}</div>`) + big7(3, "Building a tiny cabin") + tgt7(`<div style="height:7px;border-top:1px solid #2a2a2a;border-bottom:1px solid #2a2a2a;background:repeating-linear-gradient(45deg,#161616 0 3px,#0f0f0f 3px 6px)"></div>`) + row7(4, "Night train to Bodø") + tgt7(`<div style="height:7px;border-top:1px solid #2a2a2a;border-bottom:1px solid #2a2a2a;background:repeating-linear-gradient(45deg,#161616 0 3px,#0f0f0f 3px 6px)"></div>`) + row7(5, "Why ice is slippery")), { hidden: "Compact banners (small notices like this) and the empty divider strips are removed" });
-// The ⋮ menu of a video in the feed, drawn with the items it really has (LIST_NAMES, list.js). With "Enable feed
-// flyout menu filter" on, an item whose whole name is a line of "Feed flyout menu filter" is left out (any case).
-const FLYOUT_MENU = [["queue", "Play next in queue"], ["clock", "Save to Watch later"], ["plist", "Save to playlist"], ["dl", "Download video"], ["share", "Share"], ["close", "Not interested"], ["flag", "Report"]];
+// The ⋮ menu of a video in the feed with every item the filter's toggles name, in YouTube's order (LIST_NAMES,
+// list.js). With "Enable feed flyout menu filter" on, an item whose whole name is a line of "Feed flyout menu
+// filter" is left out (any case).
+const FLYOUT_MENU = [["queue", "Play next in queue"], ["queue", "Add to queue"], ["clock", "Save to Watch later"], ["plist", "Save to playlist"], ["dl", "Download video"], ["share", "Share"], ["close", "Not interested"], ["close", "Don't recommend channel"], ["flag", "Report"]];
 const FLYOUT_EX = ["Not interested", "Report"]; // an empty filter: what two lines would do
-const wholeHit = names => t => names.some(n => n.toLowerCase() === t.toLowerCase());
+const wholeHit = names => t => names.some(n => n.toLowerCase() === String(t).toLowerCase());
 function flyoutScen(key, plan) {
-  scen("feed", key, (box, v) => {
-    const gone = plan(v);
-    situation("The ⋮ menu of a video");
-    const rows = FLYOUT_MENU.map(([i, t]) => { const h = item7(i, t); return gone(t) ? tgt7(h) : h; }).join("");
-    box.innerHTML = device("port", pageRows(feed7(big7(3, "Building a tiny cabin", "", "height:22px")) + `<div style="background:#212121;border-radius:6px 6px 0 0;padding:3px 4px;display:grid;gap:0;margin:0 -6px -6px">${rows}</div>`));
-    markGone(box.querySelectorAll(".dev .tgt7"), true);
+  scen("feed", key, (box, v, prev) => {
+    const { gone, focus } = plan(v, prev);
+    const rows = FLYOUT_MENU.map(([i, t]) => { const h = item7(i, t), g = gone(t); return g || (focus && wholeHit([focus])(t)) ? `<div class="tgt7" data-it="${esc(t)}"${g ? ' data-out="1"' : ""}>${h}</div>` : h; }).join("");
+    box.innerHTML = device("port", pageRows(feed7(big7(3, "Building a tiny cabin", "", "height:18px")) + `<div style="background:#212121;border-radius:6px 6px 0 0;padding:3px 4px;display:grid;gap:0;margin:0 -6px -6px">${rows}</div>`));
+    menuMarks(box.querySelector(".dev"), focus, wholeHit);
     return "";
   });
 }
 const flyNames = () => { const n = youFilter(V("morphe_hide_feed_flyout_menu_filter_strings")); return n.length ? n : FLYOUT_EX; };
-flyoutScen("hide_feed_flyout_menu", on => on ? wholeHit(flyNames()) : () => false);
-flyoutScen("hide_feed_flyout_menu_filter_strings", v => wholeHit(youFilter(v).length ? youFilter(v) : FLYOUT_EX));
+flyoutScen("hide_feed_flyout_menu", on => ({ gone: on ? wholeHit(flyNames()) : () => false }));
+flyoutScen("hide_feed_flyout_menu_filter_strings", (v, prev) => { const focus = menuFocus("morphe_hide_feed_flyout_menu_filter_strings", v, prev); return { gone: wholeHit(youFilter(v).length || focus ? youFilter(v) : FLYOUT_EX), focus }; });
 hidePage("feed", "hide_floating_microphone_button", "The search screen", search7("", `<div style="display:grid;gap:3px">${item7("clock", "cabin build")}${item7("clock", "lo-fi beats")}${item7("clock", "night train")}</div><div style="height:12px"></div>` + `<div style="display:flex;justify-content:flex-end;padding-right:4px">${tgt7(`<span style="width:20px;height:20px;border-radius:50%;background:#ff0033;display:grid;place-items:center">${ico7("mic", 10)}</span>`, true)}</div>`)); // lower right, as Morphe says; the outline hugs the round button
 hidePage("feed", "hide_get_premium_button", "The You tab", you7(tgt7(`<div style="padding:3px 5px;border-radius:4px;background:#ff0033;font-size:6.5px;text-align:center">Get YouTube Premium</div>`) + `<div style="display:grid;gap:1px">${item7("clock", "History")}${item7("plist", "Playlists")}</div>`));
 hidePage("feed", "hide_handle", "The account menu", you7("").replace("@kari · View channel", `<span class="tgt7 w7" style="display:inline-flex">@kari ·&nbsp;</span>View channel`), { raw: false, hidden: "Your @handle is not shown" });
@@ -319,7 +341,8 @@ hidePage("feed", "hide_subscribed_channels_bar", "Subscriptions", top7("Subscrip
 hidePage("feed", "hide_subscribed_channels_bar_names", "Subscriptions", top7("Subscriptions", ["search"]) + `<div style="display:flex;gap:5px">${["Fjord", "Pocket", "Tapes", "Nico"].map((n, i) => `<div style="display:grid;justify-items:center;gap:1px"><span style="width:13px;height:13px;border-radius:50%;background:${AV[i]}"></span>${tgt7(`<span style="font-size:5px">${n}</span>`)}</div>`).join("")}</div>` + row7(3, "Building a tiny cabin"));
 hidePage("feed", "hide_unavailable_videos_hidden_banner", "A playlist with removed videos", top7("Road trip mix", ["search", "more"]) + tgt7(`<div style="padding:3px;border-radius:3px;background:#1b1b1b;font-size:6px;color:#aaa">2 unavailable videos are hidden</div>`) + row7(1, "Night train to Bodø") + row7(2, "Lo-fi beats"));
 hidePage("feed", "hide_web_search_results", "Search results", search7("how to split wood", row7(2, "Splitting wood the easy way") + tgt7(`<div style="padding:3px;border-radius:3px;background:#1b1b1b;font-size:6px">${ico7("search", 7)} Results from the web · wikihow.com</div>`) + row7(3, "Axe vs maul")));
-hidePage("feed", "hide_you_may_like_section", "Search results", search7("cabin", row7(2, "Cabin build in 30 days") + tgt7(`<div><b style="font-size:6.5px">You may also like</b>${row7(6, "Tiny house tour")}</div>`) + row7(3, "Cabin tour")));
+// LayoutComponentsFilter.hideYouMayLikeSection: the section of the search suggestions, shown while nothing is typed
+hidePage("feed", "hide_you_may_like_section", "", search7("", `<div style="display:grid;gap:2px">${item7("clock", "cabin build")}${item7("clock", "lo-fi beats")}</div>` + tgt7(`<div style="display:grid;gap:2px"><b style="font-size:6.5px">You may like</b>${item7("search", "tiny house tour")}${item7("search", "wood stove install")}</div>`)));
 // the four flyout additions above share one scene: an item added to the video menu
 for (const [k, icon, text] of [["ads_channel_whitelist_flyout_menu", "dollar", "Allow ads on this channel"], ["ask_summarize_flyout_menu", "spark", "Summarize with Ask"], ["playback_speed_channel_whitelist_flyout_menu", "speed", "Use normal speed on this channel"], ["aislist_submit_flyout_menu", "flag", "Report as AI slop"]])
   hidePage("feed", k, "The ⋮ menu of a video", feed7(big7(3, "Building a tiny cabin")) + `<div style="background:#212121;border-radius:6px 6px 0 0;padding:4px;display:grid;gap:1px;margin:0 -6px -6px">${item7("clock", "Save to Watch later")}${tgt7(item7(icon, text))}${item7("share", "Share")}</div>`, { invert: true, shown: `“${text}” is added to the menu`, hidden: "Not in the menu (stock)" });
@@ -375,7 +398,7 @@ scen("feed", "post_buttons_layout", (box, v) => {
 scen("feed", "post_image_download", (box, on) => {
   situation("A community post with an image");
   const act = (n, cls = "") => `<span class="${cls}" style="display:grid;place-items:center;width:13px;height:11px;border-radius:5px;background:#272727;flex:none">${ico7(n, 7)}</span>`;
-  box.innerHTML = device("port", pageRows(`<div style="display:flex;gap:4px;align-items:center"><span style="width:12px;height:12px;border-radius:50%;background:${AV[3]}"></span><b style="font-size:7px;flex:1">Pocket Science</b>${ico7("more", 8)}</div><div style="font-size:6.5px">Frost patterns this morning ❄️</div><div style="height:56px;border-radius:4px;background:${ART[0]}"></div><div style="display:flex;gap:4px;align-items:center">${act("like")}${act("dislike")}${act("comment")}<span style="flex:1"></span>${act("share")}${on ? act("dl", "pd7 new7") : ""}</div>`));
+  box.innerHTML = device("port", pageRows(`<div style="display:flex;gap:4px;align-items:center"><span style="width:12px;height:12px;border-radius:50%;background:${AV[3]}"></span><b style="font-size:7px;flex:1">Pocket Science</b>${ico7("more", 8)}</div><div style="font-size:6.5px">Frost patterns this morning ❄️</div><div style="height:56px;border-radius:4px;background:${ART[0]}"></div><div style="display:flex;gap:4px;align-items:center">${act("like")}${act("dislike")}${act("comment")}<span style="flex:1"></span>${on ? act("dl", "pd7 new7") : ""}${act("share")}</div>`));
   const dev = box.querySelector(".dev"), f = box.querySelector("#scFinger");
   if (!on) { toast7(dev, "No way to save the image", "82%"); return "Images in posts can't be saved (stock)"; }
   at(700, () => fingerOn(dev, f, dev.querySelector(".pd7"))); at(1050, () => tapF(f));
@@ -395,13 +418,15 @@ scen("feed", "post_translate", (box, on) => {
   at(2300, () => { f.classList.remove("show"); dev.querySelectorAll(".sh7, .shs7").forEach(e => e.remove()); const t = dev.querySelector(".tx7"); t.style.opacity = 0; later(() => { t.textContent = "The roof is done! Next week: the wood stove."; t.style.opacity = 1; }, 260); });
   return "";
 });
+// NativePlaylistQueuePatch: On, scrolling near the end of the queue asks YouTube for the next page of the
+// playlist (onNativePlaylistScroll > loadNextPlaylistPage), a page of several videos. Off, nothing loads on
+// scroll; the queue only fetches the window around the video playing as playback moves (loadPlaylistWindow).
 scen("feed", "native_queue_fetch_on_scroll", (box, on) => {
-  situation("Scrolling to the end of the queue");
   box.innerHTML = device("port", pageRows(top7("Queue", ["more"]) + `<div class="q7" style="display:grid;gap:4px;transition:transform .6s var(--ease)">${[1, 2, 3, 4].map(i => row7(i, "Queued video " + i)).join("")}</div>`));
   const dev = box.querySelector(".dev"), f = box.querySelector("#scFinger"), q = dev.querySelector(".q7"); const W = dev.clientWidth, H = dev.clientHeight;
   at(250, () => fingerTo(f, W * .5, H * .75)); at(500, () => { fingerTo(f, W * .5, H * .3, 600); q.style.transform = "translateY(-40px)"; });
-  at(1200, () => { f.classList.remove("show"); if (on) { q.insertAdjacentHTML("beforeend", `<div style="font-size:6px;color:#aaa;text-align:center">Loading more…</div>`); later(() => { q.lastChild.remove(); q.insertAdjacentHTML("beforeend", [5, 6].map(i => row7(i, "Up next " + i)).join("")); }, 500); } else q.insertAdjacentHTML("beforeend", `<div style="font-size:6px;color:#aaa;text-align:center">End of queue</div>`); });
-  return on ? "More videos load as you reach the end" : "The queue just ends (stock)";
+  at(1200, () => { f.classList.remove("show"); if (!on) return; q.insertAdjacentHTML("beforeend", `<div class="qsp7" style="position:relative;height:14px"><div class="spin7" style="position:absolute;inset:0;margin:auto"><i></i></div></div>`); later(() => { q.querySelector(".qsp7")?.remove(); q.insertAdjacentHTML("beforeend", [5, 6, 7].map(i => row7(i, "Up next " + (i - 4))).join("")); }, 500); });
+  return "";
 });
 scen("feed", "restore_original_titles", (box, on) => {
   situation("A video with a translated title");
@@ -499,7 +524,8 @@ scen("look", "native_snackbar", (box, on) => {
 });
 SCN_HOLD.morphe_native_snackbar = SNACK_LOOP * SNACK_N + 200; // all three messages, each with its going
 hidePage("look", "override_youtube_music_buttons", "Tapping a YouTube Music link", feed7(big7(6, "Midnight Tapes · Neon Fjord")) + tgt7(`<div style="padding:3px;border-radius:4px;background:#1b1b1b;font-size:6px;display:flex;gap:3px;align-items:center">${ico7("music", 7, "#ff0033")}Opens your preferred music app</div>`), { invert: true, shown: "Music buttons open your preferred music app", hidden: "Music buttons open the stock YouTube Music (stock)" });
-hidePage("look", "settings_search_history", "Searching in settings", search7("speed", `<div style="display:grid;gap:3px">${tgt7(item7("clock", "seekbar"))}${tgt7(item7("clock", "captions"))}${item7("gear", "Playback speed")}</div>`), { invert: true, shown: "Your recent settings searches are listed", hidden: "No search history (stock)" });
+// Morphe's settings search (BaseSearchViewController): with the box empty it shows "Recent searches" and Clear history
+hidePage("look", "settings_search_history", "", `<div style="display:flex;gap:4px;align-items:center">${ico7("back")}<div style="flex:1;min-width:0;height:11px;border-radius:6px;background:#272727;font-size:6.5px;line-height:11px;padding:0 5px;color:#888">Search settings</div></div>` + tgt7(`<div style="display:grid;gap:2px"><b style="font-size:6.5px;color:#aaa">Recent searches</b>${item7("clock", "speed")}${item7("clock", "captions")}<div style="font-size:6px;color:#3ea6ff">Clear history</div></div>`), { invert: true });
 // Show Morphe setting icons: the icons beside the sections of Morphe's own settings screen (not YouTube's
 // menus). Tap Morphe in YouTube's settings, the Morphe screen slides in with or without its icons.
 scen("look", "show_menu_icons", (box, on) => {
@@ -635,7 +661,8 @@ scen("look", "custom_filter", (box, on) => {
   markGone([t], on);
   return on ? "Components matching your filter strings are removed" : "No custom filter (stock)";
 });
-hidePage("look", "series_tracker", "Watching a series", player7(3, `<span style="position:absolute;left:3px;bottom:3px;font-size:5.5px;background:rgba(0,0,0,.7);padding:0 3px;border-radius:2px">Ep 4</span>`) + tgt7(`<div style="display:flex;gap:3px;align-items:center;font-size:6px;padding:3px;border-radius:3px;background:#1b1b1b">${ico7("list", 7)}Cabin build · 3 of 12 watched${bar7(20, "#3ea6ff", 3)}</div>`) + row7(2, "Episode 5"), { invert: true, shown: "Your progress through a series is tracked", hidden: "No series tracker (stock)" });
+// Morphe adds a Series page to History (series/HistoryUi, HistorySwitcher) with the series you follow
+hidePage("look", "series_tracker", "", top7("History", ["search", "more"]) + `<div style="display:flex;gap:3px">${chip7("All", true)}${tgt7(chip7("Series"), 1)}</div>` + tgt7(`<div style="display:flex;gap:4px;align-items:center;padding:3px;border-radius:3px;background:#1b1b1b"><div style="width:22px;height:13px;border-radius:2px;background:${ART[3]};flex:none"></div><div style="flex:1;min-width:0;font-size:6px">Cabin build · 3 of 12${bar7(25, "#ff0033", 2)}</div></div>`) + row7(2, "Night train to Bodø") + row7(4, "Lo-fi beats"), { invert: true });
 // Morphe: "Shows Subscriptions in the navigation bar, if YouTube moves it to a tab at the top of Home".
 // The phone with the tabs has Subscriptions at the top of Home and none in the bar; the other has it in the bar.
 scen("nav", "disable_toolbar_navigation_tabs", (box, on) => {
@@ -862,19 +889,25 @@ scen("shorts", "disable_shorts_resuming_on_startup", (box, on) => {
 for (const [k, where, page] of [
   ["hide_shorts_channel", "A channel page", top7("Fjord & Timber", ["search", "more"]) + `<div style="display:flex;gap:6px;font-size:6px"><span>Videos</span><span>Live</span></div>`],
   ["hide_shorts_history", "History", top7("History", ["search", "more"])],
-  ["hide_shorts_notifications", "Notifications", top7("Notifications", ["gear"])],
   ["hide_shorts_search", "Search results", search7("cabin", "")],
   ["hide_shorts_subscriptions", "Subscriptions", top7("Subscriptions", ["search"])]])
   hidePage("shorts", k, where, page + row7(2, "Building a tiny cabin") + tgt7(`<div><div style="display:flex;gap:3px;align-items:center;font-size:6.5px">${ico7("shorts", 8, "#ff0033")}<b>Shorts</b></div><div style="display:flex;gap:3px;margin-top:2px">${[5, 6, 7].map(i => `<div style="width:18px;height:30px;border-radius:2px;background:${ART[i]}"></div>`).join("")}</div></div>`) + row7(4, "Night train to Bodø"));
-hidePage("shorts", "hide_shorts_video_description", "A Short", `<div style="position:absolute;inset:0;background:${ART[5]}"></div><div style="position:absolute;left:5px;bottom:8px;right:20px;font-size:6px;display:grid;gap:2px"><b>@fjordtimber</b>${tgt7("<div>Roof day! Part 4 of the cabin build #diy #cabin</div>")}</div>`, { raw: true });
+// ShortsFilter.hideShortsNotification: a push notification that opens a Short never shows (phone's shade)
+hidePage("shorts", "hide_shorts_notifications", "", `<div style="position:absolute;inset:0;background:#1a1d24;padding:8px 6px;display:grid;gap:4px;align-content:start;font-size:6.5px"><div style="display:flex;justify-content:space-between;font-size:6px;color:#aaa"><span>9:41</span><span>Sun, Nov 29</span></div>${[["Fjord & Timber uploaded: Night train to Bodø", 4, 0], ["New Short from Fjord & Timber: Roof day!", 5, 1]].map(([t, i, sh]) => { const n = `<div style="display:flex;gap:4px;align-items:center;padding:4px;border-radius:6px;background:#2a2e38"><span style="width:10px;height:10px;border-radius:50%;background:#ff0033;display:grid;place-items:center;flex:none">${ico7("play", 6)}</span><div style="flex:1;min-width:0"><b style="font-size:6px">YouTube</b><div style="font-size:6px;color:#ccc">${t}</div></div><div style="width:${sh ? 10 : 18}px;height:${sh ? 16 : 11}px;border-radius:2px;background:${ART[i]};flex:none"></div></div>`; return sh ? tgt7(n) : n; }).join("")}</div>`, { raw: true });
+// ShortsFilter: the Shorts shelf inside a video's description panel (EngagementPanel.isDescription), not a Short's caption
+hidePage("shorts", "hide_shorts_video_description", "", player7(3) + `<div style="display:grid;gap:3px;background:#1b1b1b;border-radius:4px;padding:4px;font-size:6px"><b style="font-size:6.5px">Description</b><div style="color:#ccc">Roof day! Part 4 of the cabin build.</div>` + tgt7(`<div><div style="display:flex;gap:3px;align-items:center">${ico7("shorts", 8, "#ff0033")}<b>Shorts</b></div><div style="display:flex;gap:3px;margin-top:2px">${[5, 6, 7].map(i => `<div style="width:16px;height:27px;border-radius:2px;background:${ART[i]};flex:none"></div>`).join("")}</div></div>`) + `<div style="color:#aaa">Chapters</div></div>`);
 hidePage("shorts", "hide_shorts_live_preview", "Shorts feed", `<div style="position:absolute;inset:0;background:${ART[5]}"></div>` + `<div class="tgt7" style="position:absolute;left:5px;top:10px;padding:2px 4px;border-radius:3px;background:#cc0000;font-size:6px">LIVE · Northern lights</div>`, { raw: true });
 hidePage("shorts", "hide_shorts_search_suggestions", "A Short", `<div style="position:absolute;inset:0;background:${ART[5]}"></div><div style="position:absolute;left:5px;right:22px;bottom:8px;display:grid;gap:3px;justify-items:start;font-size:6px"><div class="tgt7" style="padding:2px 5px;border-radius:7px;background:rgba(0,0,0,.6);display:flex;gap:3px;align-items:center">${ico7("search", 7)}Search “cabin roof”</div><div style="display:flex;gap:3px;align-items:center"><span style="width:9px;height:9px;border-radius:50%;background:${AV[5 % AV.length]}"></span><b>@tinykitchen</b></div><div>Tiny pancakes for a tiny breakfast</div></div>`, { raw: true }); // a suggested action: the pill above the channel (ShortsFilter), not a bar at the top
+// ShortsAutoplayPatch: the setting decides only while the Short plays in a picture-in-picture window; at its end
+// On plays the next Short, Off plays the same one again (repeat)
 scen("shorts", "shorts_autoplay_background", (box, on) => {
-  situation("A Short ends while the app is in the background", true);
-  box.innerHTML = device("port", `<div style="position:absolute;inset:0;background:#222;display:grid;place-items:center;font-size:6.5px;color:#aaa">Other app</div><div class="toastin" style="top:6px">${ico7("music", 7)} Playing: Short 1</div>`);
-  const dev = box.querySelector(".dev");
-  at(1000, () => { dev.querySelector(".toastin").innerHTML = on ? `${ico7("music", 7)} Playing: Short 2` : `${ico7("pause", 7)} Short 1 · ended`; });
-  return on ? "The next Short plays in the background" : "Playback stops at the end of the Short (stock)";
+  box.innerHTML = device("port", `<div style="position:absolute;inset:0;background:#222;padding:6px;display:grid;gap:4px;align-content:start">${[0, 1, 2].map(() => bar7(80, "#333", 5)).join("")}</div><div class="pip7" style="position:absolute;right:6px;bottom:22px;width:34px;height:58px;border-radius:4px;overflow:hidden;background:${ART[5]};box-shadow:0 3px 8px rgba(0,0,0,.6);transition:background .3s"><i class="pb7" style="position:absolute;left:0;bottom:0;height:2px;width:0;background:#ff0033"></i></div>`);
+  const dev = box.querySelector(".dev"), pip = dev.querySelector(".pip7"), pb = dev.querySelector(".pb7");
+  at(100, () => { pb.style.transition = "width 1.1s linear"; pb.style.width = "100%"; });
+  at(1300, () => { pb.style.transition = "none"; pb.style.width = "0"; if (on) pip.style.background = ART[6]; else pip.insertAdjacentHTML("beforeend", `<span class="lp7" style="position:absolute;inset:0;margin:auto;width:14px;height:14px;border-radius:50%;background:rgba(0,0,0,.6);display:grid;place-items:center">${ico7("loop", 9)}</span>`); });
+  at(1450, () => { pb.style.transition = "width 1.1s linear"; pb.style.width = "100%"; });
+  at(1900, () => dev.querySelector(".lp7")?.remove());
+  return "";
 });
 scen("shorts", "shorts_disable_background_playback", (box, on) => {
   situation("Leaving the app during a Short", true);
@@ -1242,260 +1275,31 @@ scen("comments", "live_chat_translate_copy_button", (box, on) => {
 // many times the video plays before the next one. The menu opens, the entry is tapped, the video plays
 // its three rounds and the next video starts. (It used to be a counter appearing out of nowhere.)
 SCN_HOLD.morphe_loop_count = 4600;
+// LoopCountPatch / LoopCountFlyoutButton: with Loop video on, the More menu shows Loop count as a stepper (− 3 +);
+// the video plays that many times and then the next one starts. Off, Loop video repeats it endlessly. No counter
+// is drawn on the video (Morphe draws none).
 scen("playback", "loop_count", (box, on) => {
-  situation("The player's More menu");
-  box.innerHTML = device("port", watch7(`<span class="lc8 badge7" style="right:3px;top:3px"></span>`));
-  const dev = box.querySelector(".dev"), f = box.querySelector("#scFinger"), row = () => dev.querySelectorAll(".sh7 > div")[1];
-  at(300, () => { sheet7(dev, sheetRows([["loop", "Loop video"], ...(on ? [["loop", "Loop count"]] : []), ["speed", "Playback speed"], ["cc", "Captions"]])); if (on) row().classList.add("new7"); });
-  if (!on) return "";
-  at(1300, () => fingerOn(dev, f, row(), .3)); at(1650, () => tapF(f));
-  at(1900, () => { f.classList.remove("show"); dev.querySelectorAll(".sh7, .shs7").forEach(e => e.remove()); dev.querySelector(".lc8").textContent = "Loop 1 of 3"; });
-  [2, 3].forEach((n, i) => at(2500 + i * 600, () => { dev.querySelector(".lc8").textContent = `Loop ${n} of 3`; }));
-  at(3700, () => { dev.querySelector(".lc8").textContent = ""; toast7(dev, "Next video", "30%"); });
-  return ""; // the menu entry and the counter say it; no caption
-});
-scen("playback", "advanced_video_quality_menu", (box, on) => {
-  situation("Tapping Quality");
-  box.innerHTML = device("port", pageRows(player7(3)) + `<div style="position:absolute;left:0;right:0;bottom:0;background:#212121;border-radius:6px 6px 0 0;padding:7px 7px 8px;display:grid;gap:6px;font-size:8.5px;line-height:1.2;animation:sheetup .25s">${on ? ["1080p60", "720p60", "480p", "360p", "Auto"].map(t => `<div>${t}</div>`).join("") : ["Auto", "Higher quality", "Data saver", "Advanced ›"].map(t => `<div>${t}</div>`).join("")}</div>`);
-  return on ? "All resolutions open directly" : "A simplified menu first (stock)";
-});
-// Four settings that each tell their own short story on the watch page (they used to share one
-// waveform drawing, so moving between them looked like the animation had frozen).
-const prog7 = (pct, color = "#f03") => `<div class="sk7" style="position:absolute;left:0;right:0;bottom:0;height:2px;background:rgba(255,255,255,.3)"><div class="skp7" style="height:100%;width:${pct}%;background:${color};transition:width .5s"></div></div>`;
-const ring7 = () => `<span class="rg7" style="position:absolute;left:50%;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;border:2px solid #fff;border-top-color:transparent;animation:clock7 .7s linear infinite"></span>`;
-// Force original audio language: speech, not music. A Spanish creator's video; stock picks the AI-dubbed
-// track in your language, on keeps the creator's own voice.
-scen("playback", "force_original_audio", (box, on) => {
-  situation("A Spanish video with a dubbed track");
-  const line = on ? "¡Hola a todos!" : "Hi everyone!", track = on ? "Español · original" : "English · dubbed";
-  box.innerHTML = device("port", watch7(`<span class="badge7" style="right:3px;top:3px">${ico7("translate", 6)} ${track}</span><span class="sp7" style="position:absolute;left:50%;bottom:6px;transform:translateX(-50%);font-size:6px;background:rgba(0,0,0,.75);padding:1px 5px;border-radius:6px;white-space:nowrap;opacity:0;transition:opacity .3s">🗣 ${line}</span>` + prog7(20)));
-  const dev = box.querySelector(".dev");
-  toast7(dev, on ? "The creator's own voice" : "An AI-dubbed voice in your language", "78%");
-  at(300, () => { dev.querySelector(".sp7").style.opacity = 1; }); // the voice line flashes as it fades up (revealFlash)
+  box.innerHTML = device("port", watch7(`<i class="pb7" style="position:absolute;left:0;bottom:0;height:2px;width:0;background:#ff0033"></i>`));
+  const dev = box.querySelector(".dev"), th = dev.querySelector(".pb7").parentElement, pb = dev.querySelector(".pb7");
+  const step = `<span style="margin-left:auto;display:inline-flex;gap:4px;align-items:center;padding:0 4px;border-radius:6px;background:#333">−<b>3</b>+</span>`;
+  at(200, () => { sheet7(dev, `<div style="display:flex;gap:5px;align-items:center">${ico7("loop")}Loop video<span style="margin-left:auto;color:#3ea6ff">On</span></div>` + (on ? `<div class="new7" style="display:flex;gap:5px;align-items:center">${ico7("loop")}Loop count${step}</div>` : "") + sheetRows([["speed", "Playback speed"]])); });
+  at(1300, () => dev.querySelectorAll(".sh7, .shs7").forEach(e => e.remove()));
+  const play = (t, i) => { at(t, () => { pb.style.transition = "none"; pb.style.width = "0"; }); at(t + 40, () => { pb.style.transition = "width .7s linear"; pb.style.width = "100%"; }); };
+  [0, 1, 2].forEach(i => play(1400 + i * 800, i));
+  at(3800, () => { pb.style.transition = "none"; pb.style.width = "0"; if (on) th.style.background = ART[2]; });
+  if (!on) play(3800, 3);
   return "";
 });
-// Remember live stream position: you went back in a live stream, left, and come back to it.
-scen("playback", "remember_live_stream_position", (box, on) => {
-  situation("Coming back to a live stream you rewound"); // no blue line (Max, Nov 20)
-  const live = `<span class="lv7 badge7" style="left:3px;top:3px;background:#555">LIVE</span><span class="lag7 badge7" style="right:3px;top:3px">−12:40</span>`;
-  box.innerHTML = device("port", watch7(live + prog7(62)));
-  const dev = box.querySelector(".dev"), pg = dev.querySelector(".pg7");
-  toast7(dev, on ? "Back where you were" : "Jumps to the live edge", "78%");
-  at(500, () => { pg.style.transition = "opacity .25s"; pg.style.opacity = .15; }); // leaving for a moment
-  at(1100, () => {
-    pg.style.opacity = 1;
-    if (on) return;
-    dev.querySelector(".skp7").style.width = "100%"; dev.querySelector(".lv7").style.background = "#f03"; dev.querySelector(".lag7").remove();
-  });
-  return "";
-});
-// Only delay with Bluetooth audio: Video delay holds the picture back to match the late sound of Bluetooth
-// headphones. With headphones both phones delay and stay in sync. Then the sound moves to the phone
-// speaker, which is not late: Off keeps delaying, so the picture now lags the sound; On drops the delay.
-scen("playback", "video_delay_bluetooth_only", (box, on) => {
-  situation("Bluetooth headphones, then the phone speaker");
-  const ms = slid("morphe_video_delay") > 0 ? slid("morphe_video_delay") : 200;
-  const sync = ok => `${ico7(ok ? "check" : "close", 7, ok ? "#4caf50" : "#ff6b6b")} ${ok ? "In sync" : "Picture lags sound"}`; // short: two lines reached the Delay pill on a small phone (Nov 24 test)
-  box.innerHTML = device("port", watch7(`<span class="out7 badge7" style="left:3px;top:3px">${ico7("headset", 6)} Bluetooth</span><span class="dl8 badge7" style="right:3px;top:3px">Delay ${ms} ms</span>` + prog7(35)));
-  const dev = box.querySelector(".dev");
-  toast7(dev, sync(true), "78%");
-  // the headphones part is held on purpose: at(0) keeps the start from being pulled forward to 0.3 s
-  // (LEAD_MS), which is what cut it short before (Max, Nov 20, twice)
-  // the video plays on through the headphones part, so the phones never sit still
-  at(0, () => {});
-  [150, 350, 550, 750, 950].forEach((t, i) => at(t, () => { dev.querySelector(".skp7").style.width = 38 + i * 6 + "%"; }));
-  at(1000, () => { // twice as fast as before (Max, Nov 23)
-    dev.querySelector(".out7").innerHTML = `${ico7("vol", 6)} Speaker`;
-    if (on) dev.querySelector(".dl8").textContent = "No delay";
-    const t = dev.querySelector(".toastin"); if (t) t.innerHTML = sync(on);
-  });
-  return "";
-});
-// Use normal speed for music: your speed is 2×. A video plays at 2× on both phones, then a music video
-// comes up next: Off keeps it at 2× (the song runs fast), On plays it at 1× (Max, Nov 23: video vs music).
-scen("playback", "disable_playback_speed_music", (box, on) => {
-  situation("Your speed is 2×: a video, then a music video");
-  box.innerHTML = device("port", watch7(`<span class="kd7 badge7" style="left:3px;top:3px">${ico7("play", 6)} Travel video</span><span class="sp7 badge7" style="right:3px;top:3px">${ico7("speed", 6)} 2×</span>` + prog7(10)));
-  const dev = box.querySelector(".dev"), bar = () => dev.querySelector(".skp7");
-  toast7(dev, "The video plays at 2×", "78%");
-  at(0, () => {}); // the video part is held, not pulled forward (see Only delay with Bluetooth audio)
-  [200, 400, 600, 800].forEach((t, i) => at(t, () => { bar().style.width = 22 + i * 12 + "%"; })); // 2×: big steps
-  at(1000, () => {
-    const b = bar(); b.style.transition = "none"; b.style.width = "4%"; void b.offsetWidth; b.style.transition = "";
-    dev.querySelector(".kd7").innerHTML = `${ico7("music", 6)} Music video`;
-    const title = dev.querySelector('b[style*="font-size:7px"]'); if (title) title.textContent = "Northern Lights · Midnight Tapes";
-    if (on) dev.querySelector(".sp7").innerHTML = `${ico7("speed", 6)} 1×`;
-    const t = dev.querySelector(".toastin"); if (t) t.innerHTML = on ? "Music plays at normal speed" : "The song plays at 2× too";
-  });
-  [1250, 1500, 1750, 2000].forEach((t, i) => at(t, () => { bar().style.width = 4 + (i + 1) * (on ? 6 : 12) + "%"; })); // 1× moves half as fast
-  return "";
-});
-// Prioritize video quality: the network gets slow.
-// Prioritize video quality: Morphe drops the efficient format (VP9) where the highest resolution only
-// exists in the older one (AVC), so the top quality is offered. Without it an older video can be stuck
-// low with no quality options (Morphe's own warning). It used to tell a slow-network story.
-scen("playback", "video_quality_prioritize", (box, on) => {
-  situation("An older video, opening Quality");
-  box.innerHTML = device("port", watch7(`<span class="q7 badge7 chg7" style="right:3px;top:3px">${on ? "1080p · AVC" : "360p · VP9"}</span>`));
-  const dev = box.querySelector(".dev");
-  at(700, () => { sheet7(dev, `<b style="font-size:6.5px;color:#aaa">Quality</b>` + (on ? ["1080p", "720p", "480p", "360p"] : ["360p"]).map((t, i) => `<div style="display:flex;gap:4px;align-items:center">${i ? `<span style="width:7px"></span>` : ico7("toggle", 7)}${t}</div>`).join("") + (on ? "" : `<div style="color:#888;font-size:6px">No other qualities</div>`)); dev.querySelector(".sh7").classList.add("chg7"); });
-  return on ? "The highest quality, in the older video format" : "Older videos can be stuck at a low quality";
-});
-// Skip silence and its Minimum pause length: a talk plays with seven pauses of different lengths under
-// the video. Speech plays at the same pace on both phones; every pause at least the minimum length is
-// shortened to 40% of its length as the playhead reaches it (what Morphe does: SILENCE_RETENTION_RATIO),
-// the shorter ones play in full, so the side that skips reaches the end sooner. The pauses span every
-// choice (0.5 s to 10 s), so each one cuts a different set. Off (or no minimum) plays every pause.
-const SIL_PAUSES = [0.8, 2.5, 0.6, 8, 1.5, 12, 4], SIL_KEEP = .4, SIL_MS = 195; // real ms per second of audio
-// "MS_700" / "S_2" (Morphe's MinimumPause names) in seconds; read from the value, so a new choice upstream still works
-const silMin = v => { const m = /^(MS|S)_(\d+)$/.exec(String(v)); return m ? Number(m[2]) / (m[1] === "MS" ? 1000 : 1) : .7; };
-const silS = x => (Math.round(x * 10) / 10).toString(); // seconds, one decimal at most
-function silenceScen(box, min) {
-  const SPEECH = 2, SW = 9, gw = p => 4 + 5 * Math.log2(1 + p); // drawn widths in phone pixels
-  const cut = SIL_PAUSES.map(p => min != null && p >= min);
-  const bars = i => [3, 7, 5, 9, 4, 6, 8, 5].slice(i % 4, i % 4 + 4);
-  const segs = []; // [kind, index, sim start, sim length, drawn width, drawn start]
-  let t = 0, x = 0;
-  for (let i = 0; i <= SIL_PAUSES.length; i++) {
-    segs.push(["s", i, t, SPEECH, SW, x]); t += SPEECH; x += SW;
-    if (i === SIL_PAUSES.length) break;
-    const p = SIL_PAUSES[i], len = cut[i] ? p * SIL_KEEP : p, w = gw(len);
-    segs.push(["g", i, t, len, w, x]); t += len; x += w;
-  }
-  const total = t, saved = SIL_PAUSES.reduce((a, p, i) => a + (cut[i] ? p * (1 - SIL_KEEP) : 0), 0);
-  // A pause to be shortened is drawn in two parts from the start: the part Morphe keeps (grey) and the part
-  // it drops (red, hatched). When the playhead arrives the dropped part vanishes at once and only the kept
-  // part plays, so nothing plays during a skip. A pause shorter than the minimum is one grey line: it plays in full.
-  const line = c => `<i style="position:absolute;left:0;right:0;top:50%;height:1px;background:${c};transition:background .2s"></i>`;
-  const track = segs.map(([k, i, , , w]) => {
-    if (k === "s") return `<div class="ss7" style="flex:none;width:${SW}px;display:flex;align-items:center;justify-content:space-around">${bars(i).map(h => `<i style="width:1.2px;height:${h}px;border-radius:1px;background:#bbb;transition:background .1s"></i>`).join("")}</div>`;
-    const p = SIL_PAUSES[i], lab = `<span style="position:absolute;left:50%;top:15px;transform:translateX(-50%);font-size:5px;color:${cut[i] ? "#ff8a80" : "#888"};white-space:nowrap;transition:color .2s">${silS(p)}s</span>`;
-    if (!cut[i]) return `<div class="sg7" style="flex:none;position:relative;width:${w}px">${line("#555")}${lab}</div>`;
-    return `<div class="sg7" style="flex:none;position:relative;display:flex"><div class="sk8" style="position:relative;width:${w}px">${line("#555")}</div><div class="sx8" style="position:relative;width:${gw(p) - w}px;overflow:hidden;background:repeating-linear-gradient(135deg,rgba(255,80,80,.55) 0 1px,transparent 1px 3px);transition:width .12s ease-in">${line("#ff6b6b")}</div>${lab}</div>`;
-  }).join("");
-  box.innerHTML = device("land", `<div style="position:absolute;left:0;right:0;top:0;height:58px;background:${ART[3]}">
-      ${min != null ? `<span class="badge7" style="left:3px;top:3px">Shortens ≥ ${silS(min)} s</span><span class="sv7 badge7" style="right:3px;top:3px">Saved 0 s</span>` : ""}
-      <span class="tm7" style="position:absolute;left:4px;bottom:3px;font-size:6px;color:#fff;text-shadow:0 0 2px #000">0:00</span></div>
-    <div class="tr7" style="position:absolute;left:6px;top:66px;height:14px;display:flex">${track}
-      <i class="ph7" style="position:absolute;left:0;top:-2px;bottom:-2px;width:1px;background:#fff;box-shadow:0 0 2px #fff"></i></div>`);
-  const dev = box.querySelector(".dev"), ph = dev.querySelector(".ph7"), tm = dev.querySelector(".tm7"), sv = dev.querySelector(".sv7");
-  const ss = [...dev.querySelectorAll(".ss7")], sg = [...dev.querySelectorAll(".sg7")];
-  const clockText = sim => `0:${String(Math.floor(sim)).padStart(2, "0")}`;
-  let got = 0;
-  at(0, () => { // the audio clock follows the playhead, from the first frame
-    const t0 = performance.now(), K = SIL_MS * scStretch;
-    const tick = () => { if (!tm.isConnected) return; const sim = Math.min(total, (performance.now() - t0) / K); const tx = clockText(sim); if (tm.textContent !== tx) tm.textContent = tx; /* only when the shown time changes */ if (sim < total) requestAnimationFrame(tick); };
-    tick();
-  });
-  segs.forEach(([k, i, start, len, w, x0]) => at(start * SIL_MS, () => {
-    const ms = len * SIL_MS * scStretch;
-    ph.style.transition = `left ${ms}ms linear`; ph.style.left = x0 + w + "px";
-    // each bar turns red as the playhead passes it, not all at once
-    if (k === "s") { ss[i].querySelectorAll("i").forEach((b, j, all) => { b.style.transitionDelay = (j + .5) / all.length * ms + "ms"; b.style.background = "#f03"; }); return; }
-    if (!cut[i]) return;
-    const g = sg[i], lab = g.querySelector("span"), sx = g.querySelector(".sx8");
-    sx.style.transitionDuration = Math.min(120, ms * .6) + "ms"; sx.style.width = "0px"; // gone before the playhead gets there
-    g.querySelector(".sk8 i").style.background = "#4cc764";
-    lab.style.color = "#4cc764"; lab.textContent = silS(len) + "s";
-    got += SIL_PAUSES[i] * (1 - SIL_KEEP); if (sv) sv.textContent = `Saved ${silS(got)} s`; // a corner readout: flashes
-  }));
-  at(total * SIL_MS, () => { tm.textContent = clockText(total) + (saved ? `  (−${silS(saved)} s)` : ""); });
-  return "";
-}
-SCN_HOLD.morphe_skip_silence = SCN_HOLD.morphe_skip_silence_minimum_pause = 10200;
-scen("playback", "skip_silence", (box, on) => silenceScen(box, on ? silMin(V("morphe_skip_silence_minimum_pause")) : null));
-// Minimum pause length: one phone with the length you picked, redrawn on every pick (a default-against-
-// choice pair showed 0.5 s on its second phone whenever 0.7 s, the default, was the one picked)
-scen("playback", "skip_silence_minimum_pause", (box, v) => silenceScen(box, silMin(v)));
-// Playback buffer size: one phone cycles through every size by itself, no picking. Morphe multiplies how
-// much video is loaded ahead: Default ×1 (YouTube's own), Low ×2, Medium ×4, Maximum ×8 (memory capped).
-SCN_HOLD.morphe_playback_buffer_size = 3600;
-// The picked size (Max, Nov 24: the story stepped through all four on its own, whatever pill was picked):
-// YouTube's own amount first, then the bar grows to the picked size and its pill lights up.
-scen("playback", "playback_buffer_size", (box, pick) => {
-  const steps = [["DEFAULT", 1, "YouTube's own"], ["LOW", 2, "2× more ahead"], ["MEDIUM", 4, "4× more ahead"], ["MAXIMUM", 8, "8× ahead, fewest stalls"]];
-  const name = v => entryLabel("morphe_playback_buffer_size", v), ahead = m => Math.min(76, 8 * m); // % of the bar
-  // a landscape phone: the video with its loaded-ahead bar on the left, the four sizes on the right, so every word fits
-  box.innerHTML = device("land", `<div style="position:absolute;left:0;top:0;bottom:0;width:56%;background:${ART[3]}">
-      <span class="bf7 badge7" style="right:3px;top:3px">${name("DEFAULT")}</span>
-      <div style="position:absolute;left:5px;right:5px;bottom:7px;height:4px;border-radius:2px;background:rgba(255,255,255,.3);overflow:hidden"><div class="ba7" style="position:absolute;left:20%;top:0;bottom:0;width:8%;background:#d0d0d0;transition:width .45s var(--ease)"></div><div style="position:absolute;left:0;top:0;bottom:0;width:20%;background:#f03"></div></div></div>
-    <div style="position:absolute;left:58%;right:4px;top:5px;bottom:5px;display:grid;align-content:space-between;font-size:6.5px">
-      <div style="display:flex;justify-content:space-between;align-items:baseline"><span style="color:#aaa">Loaded ahead</span><b class="bx7 chg7" style="font-size:9px">×1</b></div>
-      <div class="bt7" style="color:#f1f1f1;line-height:1.25;min-height:2.5em">YouTube's own</div>
-      <div class="bp7" style="display:grid;grid-template-columns:1fr 1fr;gap:2px">${steps.map(([v]) => `<span data-v="${v}" style="text-align:center;padding:2px 0;border-radius:4px;background:${v === "DEFAULT" ? "#3a3a3a" : "#2a2a2a"};transition:background .25s">${name(v)}</span>`).join("")}</div></div>`);
-  const dev = box.querySelector(".dev");
-  const put = v => {
-    const [, m, txt] = steps.find(x => x[0] === v) || steps[0];
-    dev.querySelector(".bf7").textContent = name(v); dev.querySelector(".bx7").textContent = "×" + m;
-    dev.querySelector(".ba7").style.width = ahead(m) + "%"; dev.querySelector(".bt7").textContent = txt;
-    dev.querySelectorAll(".bp7 span").forEach(e => { e.style.background = e.dataset.v === v ? (v === "DEFAULT" ? "#3a3a3a" : "var(--on-green)") : "#2a2a2a"; });
-  };
-  // the bar starts growing as the pill is pressed (Max, Nov 24: no delay before an animation)
-  if (steps.some(x => x[0] === pick) && pick !== "DEFAULT") at(60, () => put(pick));
-  return "";
-});
-// A comparison told in words instead of an animation: two cards the size of the phones, a heading and
-// up to three short points each, keyed by the setting's value so they sit on the toggle's sides.
-function textScen(sec, key, sit, byVal) {
-  scen(sec, key, (box, v) => {
-    situation(sit);
-    const [head, pts] = byVal[String(!!v)];
-    box.innerHTML = device("port", `<div class="tx7"><b>${head}</b>${pts.map(p => `<div>${p}</div>`).join("")}</div>`).replace('class="dev port"', 'class="dev port card7"');
-    return "";
-  });
-}
-// Autoplay mode: the three modes differ in what may start after a video, which is a rule, not a picture
-// (Morphe: playlists and queues go on, a Mix stops after "Mix length" videos in Auto and after one in
-// Single, Off stops every list, a suggested video never starts). It used to play the end screen's
-// countdown, the same for Single and Off.
-scen("endscreen", "autoplay_mode", (box, v) => {
-  situation("A video ends: what starts next?");
-  const n = Number(VE("morphe_autoplay_mix_stop_after")), mix = v === "OFF" ? "A Mix: stops" : v === "SINGLE" ? "A Mix: stops after 1 video" : n > 0 ? `A Mix: stops after ${n} videos` : "A Mix: plays on, no limit";
-  const pts = [v === "OFF" ? "Playlists and queues: stop" : "Playlists and queues: play on", mix, "A suggested video: never starts"];
-  box.innerHTML = device("port", `<div class="tx7"><b>${esc(entryLabel("morphe_autoplay_mode", v) || String(v))}</b>${pts.map(p => `<div>${p}</div>`).join("")}</div>`).replace('class="dev port"', 'class="dev port card7"');
-  return "";
-});
-// DRC = dynamic range compression: YouTube can play a compressed audio track that evens out the volume
-textScen("playback", "disable_drc_audio", "What you hear", {
-  false: ["Evened-out sound", ["Quiet parts louder, loud parts softer", "Steady volume in noisy places", "Music and films lose some punch"]],
-  true: ["Original sound", ["The full range of the mix", "Whispers stay quiet, bangs hit hard", "Best with headphones or good speakers"]],
-});
-scen("playback", "hide_premium_video_quality", (box, on) => {
-  box.innerHTML = device("port", pageRows(player7(3)) + `<div style="position:absolute;left:0;right:0;bottom:0;background:#212121;border-radius:6px 6px 0 0;padding:5px;display:grid;gap:3px;font-size:6.5px">${tgt7(`<div>1080p Premium <span style="color:#aaa">· enhanced bitrate</span></div>`)}<div>1080p</div><div>720p</div><div>Auto</div></div>`);
-  const dev = box.querySelector(".dev"), t = dev.querySelector(".tgt7");
-  markGone([t], on);
-  return ""; // the list in the phones says it
-});
-// Default Shorts quality on mobile data / Wi-Fi: a Short opens at the default (Auto) or at the chosen quality
-for (const [k, net, label] of [["shorts_quality_default_mobile", "phone", "Mobile data"], ["shorts_quality_default_wifi", "wifi", "Wi-Fi"]]) {
-  scen("playback", k, (box, v) => {
-    situation(`Opening a Short on ${label.toLowerCase()}`);
-    box.innerHTML = device("port", short7(5, `<span class="badge7" style="left:3px;top:3px">${ico7(net, 6)} ${label}</span>`));
-    const dev = box.querySelector(".dev");
-    at(300, () => dev.querySelector(".pg7").insertAdjacentHTML("beforeend", `<span class="badge7" style="right:3px;top:3px">${esc(entryLabel("morphe_" + k, v))}</span>`)); // the Short starts at that quality
-    return "";
-  });
-}
-for (const [k, what, val] of [["remember_playback_speed_last_selected", "speed", "1.5×"], ["remember_shorts_quality_last_selected", "Shorts quality", "720p"], ["remember_video_quality_last_selected", "quality", "1080p"]]) {
-  scen("playback", k, (box, on) => {
-    // no blue line and no picture swap (Max, Nov 20: the swap read as a glitch): the badge shows the
-    // picked value, then what the next video starts at, and the pill says which
-    // Shorts quality on a Short (full-height video), the others on the watch page
-    const rv = `<span class="rv7 badge7" style="right:3px;top:3px">${what === "speed" ? ico7("speed", 6) + " " : ""}${val}</span>`;
-    const isShort = what === "Shorts quality";
-    box.innerHTML = device("port", isShort ? short7(5, rv) : watch7(rv));
-    const dev = box.querySelector(".dev");
-    toast7(dev, on ? `Your ${what} is kept` : `Back to the default ${what}`, isShort ? SHORT_PILL : "80%");
-    at(300, () => { dev.querySelector(".rv7").innerHTML = (what === "speed" ? ico7("speed", 6) + " " : "") + (on ? val : (what === "speed" ? "1×" : "Auto")); });
-    return on ? `The last ${what} you picked becomes the default` : `Each video starts at the default ${what} (stock)`;
-  });
-}
+// VoiceOverTranslationButton: the setting adds a button to the player's overlay buttons; tapping it switches the
+// spoken translation on (the button lights up), tap and hold opens its quick settings
 scen("playback", "vot_enabled", (box, on) => {
-  situation("A video in a language you don't speak");
-  box.innerHTML = device("port", watch7(`<span class="vo7 chg7" style="position:absolute;left:50%;bottom:4px;transform:translateX(-50%);font-size:6px;background:rgba(0,0,0,.75);padding:0 4px;white-space:nowrap;border-radius:3px">🗣 Привет, друзья!</span>`));
-  const dev = box.querySelector(".dev");
-  at(800, () => { if (on) dev.querySelector(".vo7").innerHTML = "🎧 Hi, friends! <span style='color:#3ea6ff'>(voice-over)</span>"; });
-  return ""; // the subtitle line in the phones says it
+  box.innerHTML = device("port", watch7(`<span style="position:absolute;right:3px;top:3px;display:flex;gap:3px">${on ? `<span class="vb7" style="width:11px;height:11px;border-radius:50%;background:rgba(0,0,0,.55);display:grid;place-items:center;opacity:.5;transition:opacity .25s">${ico7("translate", 7)}</span>` : ""}${ico7("cc", 8)}${ico7("gear", 8)}</span>`));
+  const dev = box.querySelector(".dev"), f = box.querySelector("#scFinger"), vb = dev.querySelector(".vb7");
+  if (!on) return "";
+  vb.classList.add("new7");
+  at(900, () => fingerOn(dev, f, vb, .3)); at(1250, () => tapF(f));
+  at(1450, () => { f.classList.remove("show"); vb.style.opacity = 1; vb.style.background = "rgba(62,166,255,.85)"; });
+  return "";
 });
 hidePage("dearrow", "dearrow_connection_toast", "DeArrow can't reach its server", feed7(big7(3, "Building a tiny cabin")) + tgt7(`<div style="padding:3px 5px;border-radius:8px;background:#323232;font-size:6px;text-align:center">DeArrow is temporarily unavailable</div>`), { invert: true, shown: "A toast tells you when DeArrow is down", hidden: "Fails silently" });
 

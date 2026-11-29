@@ -496,20 +496,18 @@ scen("seekbar", "disable_haptic_feedback_zoom", haptic("Pinch to zoom snaps to f
   at(2000, () => { f.classList.remove("show"); f2.classList.remove("show"); });
 } }));
 
+// SwipeControlsOverlayLayout.onEnterSwipeSession: one buzz when a swipe starts, from the hold that engages it
+// (PressToSwipeController.onLongPress, "Press to swipe"); the level steps themselves never buzz
 scen("fullscreen", "swipe_haptic_feedback", (box, on) => {
   box.innerHTML = device("land", `${miniVideo(6)}`);
   const dev = box.querySelector(".dev"), f = box.querySelector("#scFinger"); const W = dev.clientWidth, H = dev.clientHeight;
-  // the volume level fills one step at a time; with ticks on, each step keeps a small buzz mark, so the
-  // two phones still differ when the swipe is over (no white line here, Max, Nov 20)
-  dev.insertAdjacentHTML("beforeend", `<div class="lvl7" style="position:absolute;left:8px;top:18%;bottom:18%;width:6px;display:grid;grid-template-rows:repeat(4,1fr);gap:2px">${[3, 2, 1, 0].map(i => `<i data-s="${i}" style="position:relative;border-radius:2px;background:#ffffff33;transition:background .15s"></i>`).join("")}</div>`);
-  at(100, () => fingerTo(f, W * .82, H * .8)); at(300, () => fingerTo(f, W * .82, H * .2, 1400));
-  [500, 800, 1100, 1400].forEach((t, i) => at(t, () => {
-    const seg = dev.querySelector(`.lvl7 [data-s="${i}"]`); seg.style.background = "#fff";
-    if (on) seg.insertAdjacentHTML("beforeend", `<span style="position:absolute;left:10px;top:50%;transform:translateY(-50%);display:flex">${ico7("vibration", 10, "#4caf50")}</span>`);
-    buzz(dev, on);
-  }));
-  at(1900, () => f.classList.remove("show"));
-  return on ? "Swiping volume or brightness: a tick at each step" : "Swiping volume or brightness: no ticks";
+  dev.insertAdjacentHTML("beforeend", `<div class="lvl7" style="position:absolute;left:8px;top:18%;bottom:18%;width:6px;display:grid;grid-template-rows:repeat(4,1fr);gap:2px;opacity:0;transition:opacity .2s">${[3, 2, 1, 0].map(i => `<i data-s="${i}" style="position:relative;border-radius:2px;background:#ffffff33;transition:background .15s"></i>`).join("")}</div>`);
+  at(100, () => { fingerTo(f, W * .82, H * .8); f.classList.add("hold"); });
+  at(700, () => { buzz(dev, on); dev.querySelector(".lvl7").style.opacity = 1; });
+  at(900, () => { f.classList.remove("hold"); fingerTo(f, W * .82, H * .2, 1200); });
+  [1100, 1400, 1700, 2000].forEach((t, i) => at(t, () => { dev.querySelector(`.lvl7 [data-s="${i}"]`).style.background = "#fff"; }));
+  at(2300, () => f.classList.remove("show"));
+  return "";
 });
 // Where a component really sits in the live preview, as fractions of its video frame, so a
 // scenario draws its button in the same place. Measured before the canvas covers the stage;
@@ -578,21 +576,26 @@ scen("shorts", "shorts_autoplay", (box, on) => {
   at(1100, () => { mp.style.transition = "none"; mp.style.width = "0%"; if (on) dev.querySelector(".sh").style.transform = "translateY(-50%)"; else dev.insertAdjacentHTML("beforeend", `<div class="toastin" style="top:40%">⟲ Repeats</div>`); });
   return on ? "When a Short ends, the next one starts" : "When a Short ends, it repeats";
 });
+// DisableDoubleTapActionsPatch: the TWO-finger double tap skips to the next chapter; disabled, it seeks by the
+// double tap length like a one-finger double tap
 scen("seekbar", "disable_chapter_skip_double_tap", (box, disabled) => {
   box.innerHTML = device("land", `${miniVideo(3)}${miniSeek(30, [45, 70])}`);
   const dev = box.querySelector(".dev"), f = box.querySelector("#scFinger"); const W = dev.clientWidth, H = dev.clientHeight;
-  at(100, () => fingerTo(f, W * .8, H * .45)); at(350, () => tapF(f)); at(550, () => tapF(f));
+  const f2 = f.cloneNode(true); f2.removeAttribute("id"); dev.appendChild(f2);
+  at(100, () => { fingerTo(f, W * .74, H * .4); fingerTo(f2, W * .86, H * .52); }); at(350, () => { tapF(f); tapF(f2); }); at(550, () => { tapF(f); tapF(f2); });
   at(700, () => { dev.querySelector(".mp").style.width = disabled ? "35%" : "45%"; dev.insertAdjacentHTML("beforeend", `<div class="toastin" style="top:8px">${disabled ? "+10 seconds" : "Next chapter ▸"}</div>`); });
-  return disabled ? "Double-tap skips 10 seconds" : "Double-tap can jump to the next chapter (stock)";
+  at(1500, () => { f.classList.remove("show"); f2.classList.remove("show"); });
+  return "";
 });
+// CustomPlaybackSpeedPatch: 0 turns tap and hold speed off (the hold does nothing)
 scen("seekbar", "speed_tap_and_hold", (box, v) => {
   box.innerHTML = device("land", `${miniVideo(4)}${miniSeek(30)}`);
-  const dev = box.querySelector(".dev"), f = box.querySelector("#scFinger"); const W = dev.clientWidth, H = dev.clientHeight;
+  const dev = box.querySelector(".dev"), f = box.querySelector("#scFinger"); const W = dev.clientWidth, H = dev.clientHeight, sp = Number(v) || 0;
   at(150, () => { fingerTo(f, W * .5, H * .45); f.classList.add("hold"); });
   // both sides hold for the same time, so the faster speed covers proportionally more of the video
-  at(600, () => { dev.querySelector(".mp").style.transition = `width ${1.4 * scStretch}s linear`; dev.querySelector(".mp").style.width = Math.min(95, 30 + 11 * v) + "%"; dev.insertAdjacentHTML("beforeend", `<div class="toastin" style="top:8px">${v}x ▸▸</div>`); });
+  at(600, () => { const mp = dev.querySelector(".mp"); mp.style.transition = `width ${1.4 * scStretch}s linear`; mp.style.width = (sp ? Math.min(95, 30 + 11 * sp) : 41) + "%"; if (sp) dev.insertAdjacentHTML("beforeend", `<div class="toastin" style="top:8px">${sp}x ▸▸</div>`); });
   at(2000, () => f.classList.remove("hold"));
-  return `Hold the video: plays at ${v}x`;
+  return "";
 });
 
 // ------------------------------------------------------------------ YouTube version model
@@ -1272,12 +1275,13 @@ SCENES.shorts = (base => () => {
   // YouTube lays over a paused Short (Google Lens search, Remix); it shows only while paused, so its demo
   // pauses the Short. 'Save music' (bookmark icon), 'New posts' (box pencil) and Upcoming (bell) are
   // suggested actions ("suggested_action"): pills in the row above the channel, like Shop or Use sound.
-  // The gesture hint is the "Swipe up" tip YouTube inflates over the first Shorts (a ViewStub).
+  // The gesture hints are the hold-for-2x tips YouTube inflates over a Short (ViewStubs reel_speedmaster_edu and
+  // speedmaster_indicator_chip, ShortsFilter.hideGestureHints, YouTube 21.17+), not a "Swipe up" tip.
   const chip = (k, icon, t) => C(k, `<span class="chip" style="height:26px;font-size:11.5px;background:rgba(0,0,0,.5)">${icon ? I(icon) + " " : ""}${t}</span>`);
   const paused = C("hide_shorts_paused_overlay_buttons", `<div style="display:flex;gap:10px">${[["search", "Search"], ["remix", "Remix"]].map(([ic, t]) => `<span class="chip" style="height:30px;background:rgba(0,0,0,.55)">${I(ic)} ${t}</span>`).join("")}</div>`, { style: "position:absolute;left:50%;top:39%;translate:-50% 0;z-index:3" });
   const top = `<div style="position:absolute;left:10px;top:8px;display:flex;gap:6px;align-items:center">
     ${C("hide_shorts_auto_dubbed_label", `<span class="chip" style="height:22px;font-size:10.5px;background:rgba(0,0,0,.5)">Auto-dubbed</span>`, { tag: "span" })}</div>`;
-  const hint = C("hide_shorts_gesture_hints", `<div class="toastin shint7" style="position:static;transform:none"><span class="sharrow7">${I("up")}</span>Swipe up for more</div>`, { style: "position:absolute;left:50%;top:16%;translate:-50% 0;z-index:3" });
+  const hint = C("hide_shorts_gesture_hints", `<div class="toastin shint7" style="position:static;transform:none">${I("speed")}Press and hold for 2x speed</div>`, { style: "position:absolute;left:50%;top:16%;translate:-50% 0;z-index:3" });
   const sugg = chip("hide_shorts_save_sound_button", "bookmark", "Save music") + chip("hide_shorts_new_posts_button", "pencil", "New posts") + chip("hide_shorts_upcoming_button", "bell", "Upcoming");
   html = html.replace(/(<div style="display:flex;flex-wrap:wrap;gap:6px">)/, `$1${sugg}`);
   return html.replace('<div id="heart"', paused + top + hint + '<div id="heart"');
@@ -1363,13 +1367,15 @@ scen("nav", "disable_auto_hide_navigation_bar", (box, on) => {
   at(300, () => { box.querySelector(".feedscroll").style.transform = "translateY(-90px)"; if (!on) box.querySelector(".nb").style.transform = "translateY(100%)"; });
   return on ? "The navigation bar stays while scrolling" : "The navigation bar slides away while scrolling";
 });
+// NavigationBarPatch.useAnimatedNavigationButtons: YouTube's animated navigation tabs, the bar's own icons (the
+// tapped tab's icon springs into its filled form); the page itself changes the same way either way
 scen("nav", "navigation_bar_animations", (box, on) => {
-  situation("Switching tabs");
-  box.innerHTML = device("port", `<div class="pg" style="position:absolute;inset:0 0 16px 0;background:${ART[1]};transition:${on ? "opacity .4s, transform .4s" : "none"}"></div>${nav7()}`); // the bar shows its tab icons (Max, Nov 20)
+  box.innerHTML = device("port", `<div class="pg" style="position:absolute;inset:0 0 16px 0;background:${ART[1]}"></div>${nav7()}`);
   const dev = box.querySelector(".dev"), f = box.querySelector("#scFinger"), pg = box.querySelector(".pg"); const W = dev.clientWidth, H = dev.clientHeight;
-  at(150, () => fingerTo(f, W * .3, H - 8)); at(400, () => tapF(f)); // onto the Shorts tab (the tap had slipped into the comment)
-  at(450, () => { if (on) { pg.style.opacity = "0"; pg.style.transform = "translateX(-12px)"; later(() => { pg.style.transition = "none"; pg.style.background = ART[5]; pg.style.transform = "translateX(12px)"; void pg.offsetWidth; pg.style.transition = "opacity .4s, transform .4s"; pg.style.opacity = "1"; pg.style.transform = "none"; }, 400); } else pg.style.background = ART[5]; });
-  return on ? "The new tab slides and fades in" : "The new tab appears instantly";
+  const bar = [...dev.querySelectorAll("div")].find(d => d.style.height === "16px" && d.style.bottom === "0px"), sh = bar && bar.querySelectorAll("svg")[1];
+  at(150, () => fingerTo(f, W * .3, H - 8)); at(400, () => tapF(f));
+  at(450, () => { pg.style.background = ART[5]; if (!sh) return; sh.style.fill = "#ff0033"; if (!on) return; sh.style.transition = "transform .26s cubic-bezier(.3,1.6,.6,1)"; sh.style.transform = "scale(1.45) rotate(-12deg)"; later(() => { sh.style.transform = "scale(1)"; }, 280); });
+  return "";
 });
 // four plays per loop instead of two (Max, Nov 25): a body under SC_TOTAL / (4 x 1.45), the story itself
 // ends by 1250 ms, so each play is slowed only to fit its slot (stretch 1.3)
@@ -1430,13 +1436,14 @@ scen("miniplayer", "miniplayer_disable_horizontal_reposition", (box, on) => {
   at(1850, () => { t.f.classList.remove("show"); const v = t.dev.querySelector(".dv-video"); if (v) v.style.background = ART[5]; if (!on) t.back(); toast7(t.dev, on ? "Stays tucked at the edge" : "Back in its corner", "30%"); });
   return on ? "It stays tucked away while you move around" : "It pops back out to its corner (stock)";
 });
+// MinimalMiniplayerPatch: only the minimal bar miniplayer (a full-width strip over the navigation bar); a swipe up
+// opens the full player when on, and moves the bar to the top of the screen when off
 scen("miniplayer", "miniplayer_swipe_up_expand", (box, on) => {
-  situation("Swiping the miniplayer up");
-  box.innerHTML = device("port", miniDev());
-  const dev = box.querySelector(".dev"), f = box.querySelector("#scFinger"), m = box.querySelector(".mp2"); const W = dev.clientWidth, H = dev.clientHeight;
-  at(150, () => fingerTo(f, W - 26, H - 31)); at(400, () => fingerTo(f, W - 26, H * .3, 500));
-  at(800, () => { if (on) { m.style.right = "0"; m.style.bottom = (H * .66) + "px"; m.style.width = W + "px"; m.style.height = (H * .34) + "px"; m.style.borderRadius = "0"; } else { m.style.bottom = (H - 40) + "px"; } });
-  return on ? "Swipe up opens the full player" : "Swipe up moves the miniplayer to the top";
+  box.innerHTML = device("port", pageRows(feed7(big7(3, "Building a tiny cabin") + row7(4, "Night train to Bodø"))) + `<div class="mb7" style="position:absolute;left:0;right:0;bottom:16px;height:18px;background:#212121;display:flex;gap:4px;align-items:center;padding:0 4px;transition:all .45s var(--ease);z-index:3"><div class="mbv7" style="width:28px;height:14px;border-radius:2px;background:${ART[3]};flex:none;transition:all .45s var(--ease)"></div><span style="flex:1;min-width:0;font-size:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Lo-fi beats</span>${ico7("pause", 8)}${ico7("close", 8)}</div>` + nav7());
+  const dev = box.querySelector(".dev"), f = box.querySelector("#scFinger"), m = dev.querySelector(".mb7"), v = dev.querySelector(".mbv7"); const W = dev.clientWidth, H = dev.clientHeight;
+  at(150, () => fingerTo(f, W * .5, H - 25)); at(400, () => fingerTo(f, W * .5, H * .3, 500));
+  at(800, () => { f.classList.remove("show"); if (on) { m.style.bottom = "0"; m.style.height = H + "px"; m.style.alignItems = "start"; m.style.padding = "0"; v.style.width = W + "px"; v.style.height = (W * 9 / 16) + "px"; v.style.borderRadius = "0"; } else m.style.bottom = (H - 30) + "px"; });
+  return "";
 });
 
 // ------------------------------------------------------------------ player: rolling numbers, exit fullscreen

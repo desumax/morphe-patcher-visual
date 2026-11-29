@@ -554,7 +554,7 @@ function stateChip(k) {
 }
 function summaryFor(k) { const p = PREF[k]; const v = V(k);
   // a list drawn as toggles (listChoices): Morphe's "Enter ... separated by new lines" would ask for typing
-  if (p.type === "string" && isListBox(k) && !listJSON(k) && !listNumeric(k) && listNames(k)) return LIST_WHOLE.has(k) ? "Hide takes out the item with exactly this name" : "Hide takes out everything whose title contains the name";
+  if (p.type === "string" && isListBox(k) && !listJSON(k) && !listNumeric(k) && listNames(k)) return LIST_NAMES[k] ? "" : "Hide takes out everything whose title contains the name"; // menu items: no line (Max, Nov 29)
   if (p.type === "boolean") return cleanSum(k, fmtSum(k, (v ? p.summaryOn : p.summaryOff) || p.summary || "")); return fmtSum(k, p.summary || ""); }
 // "Disable X" reads "X" in the clean design, with On on the left and Off on the right, but Morphe's
 // description still tells what turning it on does ("Disables playlist and live chat panels from opening
@@ -664,6 +664,7 @@ function listItems(k, from = V(k)) {
 // was typed before (or in Morphe) and isn't one of the names gets a toggle of its own, so nothing is lost;
 // one switched to Show keeps its toggle until the editor reloads. The names are read from the description, of
 // the setting or of its parent, so a name Morphe adds there shows up on its own.
+let lchPeek = null; // a list name just tapped ({ k, name, t }): its menu picture marks where that item sits
 const lchOff = {}; // names switched to Show in this visit that aren't Morphe's: their toggles stay
 // Menus whose filter takes the names of YouTube's own menu items, which Morphe's description does not list:
 // the items those menus really have (YouTube's English names). LayoutComponentsFilter: the Library / You
@@ -671,10 +672,9 @@ const lchOff = {}; // names switched to Show in this visit that aren't Morphe's:
 // can't reach, it has its own switch), the feed flyout menu one whose WHOLE name is a line, any case
 // (isFlyoutMenuFiltered). Max, Nov 29: toggles of the real items, no box to type in.
 const LIST_NAMES = {
-  morphe_hide_account_menu_filter_strings: ["Your videos", "Your movies", "Your Premium benefits", "Your clips", "Your courses", "Time watched", "Get YouTube Premium", "Purchases and memberships", "Your data in YouTube", "Help & feedback"],
+  morphe_hide_account_menu_filter_strings: ["Your videos", "Your movies", "Your clips", "Your courses", "Your Premium benefits", "Get YouTube Premium", "Purchases and memberships", "Time watched", "Your data in YouTube", "Help & feedback"],
   morphe_hide_feed_flyout_menu_filter_strings: ["Play next in queue", "Add to queue", "Save to Watch later", "Save to playlist", "Download video", "Share", "Not interested", "Don't recommend channel", "Report"],
 };
-const LIST_WHOLE = new Set(["morphe_hide_feed_flyout_menu_filter_strings"]); // the whole name must match
 function listNames(k) {
   if (LIST_NAMES[k]) return LIST_NAMES[k];
   const src = [PREF[k].summary, ...(PREF[k].parents || []).map(x => PREF[x.key]?.summary)].map(t => /\(e\.g\.,?\s*([^)]+)\)/i.exec(String(t || ""))).find(Boolean);
@@ -691,6 +691,7 @@ function listChoices(k, dis) {
   return `<div class="ctl lch2${one ? " one" : ""}" data-lst="${k}">${all.map(t => `<span class="lchc"><span class="lchn">${esc(t)}</span>${tog(t, items.includes(t))}</span>`).join("")}</div>`;
 }
 function listChoose(k, t) {
+  lchPeek = null;
   const items = listItems(k), i = items.indexOf(t);
   if (i >= 0) { items.splice(i, 1); if (!listNames(k).includes(t)) (lchOff[k] ||= []).includes(t) || lchOff[k].push(t); }
   else { const names = listNames(k); items.push(t); items.sort((a, b) => (names.indexOf(a) + 1 || 1e3) - (names.indexOf(b) + 1 || 1e3)); }
@@ -721,7 +722,7 @@ function listSet(k, items) { if (listJSON(k)) { ensureMod(); touchSel(k); const 
   ensureMod(); touchSel(k); const before = state[k]; setPref(k, items.join("\n")); afterChange(k, before); requestAnimationFrame(() => document.querySelector(`[data-lin="${k}"]`)?.focus({ preventScroll: true })); }
 const whereOf = x => { const s = sectionOf(x); return s !== section ? ` (${esc(SECTIONS.find(z => z.id === s)?.title || "Miscellaneous")})` : ""; };
 function shortNeed(k) {
-  if (!classicParentsOk(k)) { const b = PREF[k].parents.find(x => x.mode === "not" ? !!state[x.key] : !state[x.key]) || PREF[k].parents[0]; return `Parent setting must be ${stateWord(b.key, b.mode !== "not")}`; }
+  if (!classicParentsOk(k)) { const b = PREF[k].parents.find(x => x.mode === "not" ? !!state[x.key] : !state[x.key]) || PREF[k].parents[0]; return `Needs “${shownTitle(b.key)}” ${stateWord(b.key, b.mode !== "not")}`; } // the setting named, not "Parent setting" (Max, Nov 29)
   if (needsTablet(k)) return "Only on tablets and large screens";
   // what unlocks it, named (Max, Nov 29: "Parent setting must be enabled" under a theme whose custom colour
   // needs the choice Custom read as a switch somewhere else)

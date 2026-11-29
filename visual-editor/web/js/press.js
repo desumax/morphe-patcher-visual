@@ -140,6 +140,8 @@ addEventListener("pointerdown", e => {
 $("list").addEventListener("click", e => {
   const x = e.target.closest(".lx"); if (x) { listRemove(x.closest("[data-lst]").dataset.lst, Number(x.dataset.lx)); return; }
   const ch = e.target.closest("[data-lch]"); if (ch) { tapFeel("tick"); listChoose(ch.closest("[data-lst]").dataset.lst, ch.dataset.lch); return; }
+  // a tap on a list name (not its toggle) shows where that item sits in the picture, without changing it
+  const nm = e.target.closest(".lchc"); if (nm) { const k = nm.closest("[data-lst]").dataset.lst, name = nm.querySelector("[data-lch]")?.dataset.lch; if (name && SCN[k]) { lchPeek = { k, name, t: performance.now() }; if (selected !== k) select(k, "list"); else playScenario(k); } return; }
   // restoring the default list asks first, so a stray tap can't wipe a list someone built up
   const rs = e.target.closest("[data-lreset]"); if (rs) {
     const k = rs.dataset.lreset, def = listItems(k, defaults[k]), num = listNumeric(k);

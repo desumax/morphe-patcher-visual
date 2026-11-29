@@ -143,7 +143,14 @@ const LENS_ROLES = [
   { sel: "html:not(.inapp) #picker", L: "menu", tier: 1 },
   { sel: ".tab7:not([aria-selected=\"true\"])", L: "ctl", tier: 1 },
   { sel: ".tab7[aria-selected=\"true\"]", L: "thumb", tier: 1 },
-  { sel: ".seg3.th > .seg3-th, .lt7 > i, .ctl .opt[aria-pressed=\"true\"]", L: "thumb", tier: 2, cap: true },
+  { sel: ".seg3.th > .seg3-th, .ctl .opt[aria-pressed=\"true\"]", L: "thumb", tier: 2, cap: true },
+  // Two-way toggles and value wheels: their words are drawn over the thumb (the toggle's coloured thumb and the
+  // wheel's band sit under the text so it reads), so a lens on the thumb itself never had the words behind it
+  // and never bent them (Max, Nov 29: "the colour of fonts warps and merges with edges during transitions
+  // still doesn't happen"). The lens is a clear layer of its own over the words (::after in glass.css, the
+  // same shape and motion as the thumb), handed its filter through --lens7; `of` names the part whose size it takes.
+  { sel: ".lt7", of: ":scope > i", prop: "--lens7", L: "thumb", tier: 2, cap: true },
+  { sel: ".wheel", of: ":scope > .wlens", prop: "--lens7", L: "thumb", tier: 2, cap: true },
 ];
 const LENS_CAP = 6;
 const lensOK = (() => { try { return CSS.supports("backdrop-filter", "url(#x)") || CSS.supports("-webkit-backdrop-filter", "url(#x)"); } catch { return false; } })();
@@ -182,13 +189,13 @@ function lensFilter(w, h, r, L) {
   defs.firstChild.insertAdjacentHTML("beforeend", `<filter id="${id}" x="0" y="0" width="${w}" height="${h}" filterUnits="userSpaceOnUse" primitiveUnits="userSpaceOnUse" color-interpolation-filters="sRGB">${body}</filter>`);
   lensMaps.set(key, id);
   if (lensMaps.size > LENS_KEEP) {
-    const worn = new Set([...lensOn].map(e => (/#(lens\d+)/.exec(e.style.backdropFilter) || [])[1]));
+    const worn = new Set([...lensOn].map(e => (/#(lens\d+)/.exec(e.style.backdropFilter || e.style.getPropertyValue("--lens7")) || [])[1]));
     for (const [k, v] of lensMaps) { if (lensMaps.size <= LENS_KEEP) break; if (v === id || worn.has(v)) continue; lensMaps.delete(k); document.getElementById(v)?.remove(); }
   }
   return id;
 }
 let lensOn = new Set(), lensRaf = 0;
-function lensClear(e) { e.style.backdropFilter = ""; e.style.webkitBackdropFilter = ""; }
+function lensClear(e) { e.style.backdropFilter = ""; e.style.webkitBackdropFilter = ""; e.style.removeProperty("--lens7"); }
 function liquidSync(t, menuToo) {
   lensRaf = 0;
   const ph = $("phone"), tier = theme === "glass" && lensOK ? +(ph.dataset.gt || 0) : 0;
@@ -222,12 +229,13 @@ function liquidSync(t, menuToo) {
       if (R.cap && scr.contains(e) && (b.bottom <= lt || b.top >= lb)) return;
       if (e.checkVisibility && !e.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true, opacityProperty: true, visibilityProperty: true })) return; // a closed menu or dialog
       n++;
-      let r = lensR.get(e); if (r === undefined) { r = parseFloat(getComputedStyle(e).borderTopLeftRadius) || 0; lensR.set(e, r); }
-      want.push([e, e.offsetWidth || b.width, e.offsetHeight || b.height, r, LENS[R.L + (tier === 2 && LENS[R.L + "Full"] ? "Full" : "")]]);
+      const m = R.of ? e.querySelector(R.of) : e; if (!m) return;
+      let r = lensR.get(m); if (r === undefined) { r = parseFloat(getComputedStyle(m).borderTopLeftRadius) || 0; lensR.set(m, r); }
+      want.push([e, m.offsetWidth || b.width, m.offsetHeight || b.height, r, LENS[R.L + (tier === 2 && LENS[R.L + "Full"] ? "Full" : "")], R.prop]);
     });
   }
   const next = new Set(keep);
-  want.forEach(([e, w, h, r, L]) => { const v = `url(#${lensFilter(w, h, r, L)})`; if (e.style.backdropFilter !== v) { e.style.backdropFilter = v; e.style.webkitBackdropFilter = v; } next.add(e); });
+  want.forEach(([e, w, h, r, L, prop]) => { const v = `url(#${lensFilter(w, h, r, L)})`; if (prop) { if (e.style.getPropertyValue(prop) !== v) e.style.setProperty(prop, v); } else if (e.style.backdropFilter !== v) { e.style.backdropFilter = v; e.style.webkitBackdropFilter = v; } next.add(e); });
   lensOn.forEach(e => { if (!next.has(e)) lensClear(e); }); lensOn = next;
 }
 function liquidSoon() { if (!lensRaf && theme === "glass") lensRaf = requestAnimationFrame(() => requestAnimationFrame(liquidSync)); }

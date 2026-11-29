@@ -2423,10 +2423,10 @@ const CHECKS = [
           const out = window.__lens = { fr: [], tap: -1 }, t0 = performance.now(), root = document.documentElement;
           const f = () => { if (window.__lens !== out || performance.now() - t0 > 2200) return;
             const segs = [...document.querySelectorAll("#picker .seg3")];
-            out.fr.push({ scr: [...document.querySelectorAll("#scroller .lt7 > i, #scroller .ctl .opt")].map(e => e.style.backdropFilter ? 1 : 0).join(""), lens: segs.map(s => s.querySelector(".seg3-th").style.backdropFilter).join(" | "), th: segs.every(s => s.classList.contains("th")), peek: root.classList.contains("peekback"), grow: root.classList.contains("cardgrow") }); requestAnimationFrame(f); };
+            out.fr.push({ scr: [...document.querySelectorAll("#scroller .lt7, #scroller .ctl .opt")].map(e => e.style.backdropFilter || e.style.getPropertyValue("--lens7") ? 1 : 0).join(""), lens: segs.map(s => s.querySelector(".seg3-th").style.backdropFilter).join(" | "), th: segs.every(s => s.classList.contains("th")), peek: root.classList.contains("peekback"), grow: root.classList.contains("cardgrow") }); requestAnimationFrame(f); };
           requestAnimationFrame(f);
         });
-        const worn = await p.evaluate(() => [...document.querySelectorAll("#scroller .lt7 > i, #scroller .ctl .opt")].map(e => e.style.backdropFilter ? 1 : 0).join(""));
+        const worn = await p.evaluate(() => [...document.querySelectorAll("#scroller .lt7, #scroller .ctl .opt")].map(e => e.style.backdropFilter || e.style.getPropertyValue("--lens7") ? 1 : 0).join(""));
         ok(wait < 1000 || (worn.match(/1/g) || []).length >= 5, `swipe from the ${edge ? "right" : "left"}, card opened ${wait} ms before: the screen under the swipe has only ${(worn.match(/1/g) || []).length} glass thumbs (${worn}), too few to meet the limit together with the menu's`);
         await p.evaluate(e => morpheBackStart(e, e ? innerWidth : 0), edge); for (let i = 1; i <= 8; i++) { await p.evaluate(([e, i]) => morpheBackProgress(i / 12, e ? innerWidth - i * 30 : i * 30), [edge, i]); await sleep(30); }
         await p.evaluate(() => morpheBack()); await sleep(50);
@@ -2637,6 +2637,116 @@ const CHECKS = [
       });
       ok(r.bgs.some(b => b.includes("18, 52, 86")) && r.bgs.some(b => b.includes("255, 214, 224")), `the snackbar preview does not show both theme colours at once: ${r.bgs.join(" | ")}`);
       ok(/Custom/.test(r.need), `the locked custom dark colour does not say it needs Custom: "${r.need}"`);
+      await ctx.close();
+    },
+  },
+  {
+    name: "menu-filter-items-drawn-where-they-sit",
+    report: "Nov 29 (14:01): the menu filter toggles had no animation of the item leaving, and no picture of where each item sits; their cards carried a wordy line",
+    async run() {
+      const { p, ctx, errors } = await open();
+      const r = await p.evaluate(async () => {
+        const out = {};
+        for (const [k, sw] of [["morphe_hide_account_menu_filter_strings", "morphe_hide_account_menu"], ["morphe_hide_feed_flyout_menu_filter_strings", "morphe_hide_feed_flyout_menu"]]) {
+          setPicker(false); setPref(sw, true); setPref(k, ""); commit(); goToSetting(k); await new Promise(r => setTimeout(r, 1200));
+          const row = () => document.querySelector(`[data-row="${k}"]`);
+          const sum = row().querySelector(".sum")?.textContent.trim() || "";
+          const miss = [];
+          for (const name of LIST_NAMES[k]) {
+            const t = [...row().querySelectorAll("[data-lch]")].find(b => b.dataset.lch === name); if (!t) { miss.push(name + " (no toggle)"); continue; }
+            t.click(); await new Promise(r => setTimeout(r, 450));
+            const m = [...document.querySelectorAll("#canvas .dev .tgt7")].filter(e => e.classList.contains("mark7") || e.classList.contains("gone7"));
+            const hit = m.find(e => (e.dataset.it || "").toLowerCase().includes(name.toLowerCase()) && !e.classList.contains("instant7"));
+            const dev = document.querySelector("#canvas .dev"), d = dev && dev.getBoundingClientRect(), h = hit && hit.getBoundingClientRect();
+            if (!hit) miss.push(name + " (not marked)"); else if (h.height > 2 && (h.bottom > d.bottom + 1 || h.top < d.top - 1)) miss.push(name + " (outside the phone)");
+            [...row().querySelectorAll("[data-lch]")].find(b => b.dataset.lch === name)?.click(); await new Promise(r => setTimeout(r, 250));
+          }
+          out[k] = { sum, miss };
+        }
+        return out;
+      });
+      const bad = [];
+      for (const [k, x] of Object.entries(r)) {
+        if (/exactly this name|contains the name/.test(x.sum)) bad.push(`${k}: still says "${x.sum}"`);
+        if (x.miss.length) bad.push(`${k}: ${x.miss.join(", ")}`);
+      }
+      ok(!errors.length, errors.join(" | "));
+      ok(!bad.length, bad.join("\n"));
+      await ctx.close();
+    },
+  },
+  {
+    name: "queue-pages-load-three-without-sentences",
+    report: "Nov 29 (14:01): Load queue pages on scroll had white sentences and only 2 videos came in",
+    async run() {
+      const { p, ctx } = await open();
+      const r = await p.evaluate(async () => {
+        setPicker(false); goToSetting("morphe_native_queue_fetch_on_scroll"); await new Promise(r => setTimeout(r, 400));
+        select("morphe_native_queue_fetch_on_scroll", "list"); await new Promise(r => setTimeout(r, 2600));
+        const feet = [...document.querySelectorAll("#canvas .sf7, #canvas .foot")].map(e => e.textContent.trim()).filter(Boolean);
+        const sides = [...document.querySelectorAll("#canvas .dl7")].map(c => [...c.querySelectorAll(".q7 > div")].filter(d => /Up next/.test(d.textContent)).length);
+        return { feet, sides };
+      });
+      ok(!r.feet.length, `sentences under the phones: ${r.feet.join(" | ")}`);
+      ok(r.sides.includes(3) && r.sides.includes(0), `new videos per side: ${JSON.stringify(r.sides)} (want 0 Off, 3 On)`);
+      await ctx.close();
+    },
+  },
+  {
+    name: "glass-lens-bends-toggle-words-and-wheel-numbers",
+    report: "Nov 29 (14:01): in Glass the words of toggles and the wheel's numbers never warped at the glass edges during transitions",
+    async run() {
+      const { p, ctx } = await open();
+      await p.evaluate(() => { theme = "glass"; applyTheme(); glassForced = 2; glassTierApply(); design = "clean"; setPicker(false); renderAll(); }); await sleep(800);
+      const r = await p.evaluate(async () => {
+        goToSetting("morphe_mute_video_button"); await new Promise(r => setTimeout(r, 1500));
+        const t = document.querySelector('[data-row="morphe_mute_video_button"] .lt7'); t.scrollIntoView({ block: "center" }); await new Promise(r => setTimeout(r, 700));
+        const t2 = document.querySelector('[data-row="morphe_mute_video_button"] .lt7'), a = getComputedStyle(t2, "::after"), sp = getComputedStyle(t2.querySelector("span"));
+        const out = { lens: a.backdropFilter, z: +a.zIndex, spanZ: sp.zIndex === "auto" ? 0 : +sp.zIndex };
+        const w = [...document.querySelectorAll(".wheel")][0];
+        if (w) { w.scrollIntoView({ block: "center" }); await new Promise(r => setTimeout(r, 700)); out.wheel = getComputedStyle(w, "::after").backdropFilter; out.wz = +getComputedStyle(w, "::after").zIndex; }
+        return out;
+      });
+      ok(/url\(/.test(r.lens), `the toggle's lens over its words has no filter: ${r.lens}`);
+      ok(r.z > r.spanZ, `the toggle's lens (z ${r.z}) is not over its words (z ${r.spanZ})`);
+      if (r.wheel !== undefined) ok(/url\(/.test(r.wheel), `the wheel's lens over its numbers has no filter: ${r.wheel}`);
+      await ctx.close();
+    },
+  },
+  {
+    name: "locks-name-the-setting-they-need",
+    report: "Nov 29 (14:01): the snackbar colours were locked while Custom snackbar was off, with only \"Parent setting must be On\"",
+    async run() {
+      const { p, ctx } = await open();
+      const t = await p.evaluate(async () => { setPicker(false); setPref("morphe_custom_snackbar_theme", false); commit(); goToSetting("morphe_custom_snackbar_color_light"); await new Promise(r => setTimeout(r, 1500)); return document.querySelector('[data-row="morphe_custom_snackbar_color_light"]')?.textContent || ""; });
+      ok(/Custom snackbar/.test(t) && !/Parent setting must be/.test(t), `the lock does not name Custom snackbar: ${t.slice(0, 200)}`);
+      await ctx.close();
+    },
+  },
+  {
+    name: "stories-drawn-where-morphe-acts-nov29",
+    report: "Nov 29 (14:01): another story was on the wrong screen (Help & feedback); a pass against Morphe's code found about 20 more",
+    async run() {
+      const { p, ctx, errors } = await open();
+      const r = await p.evaluate(async () => {
+        const html = async (k, ms = 1600) => { setPicker(false); goToSetting(k); await new Promise(r => setTimeout(r, 300)); select(k, "list"); await new Promise(r => setTimeout(r, ms)); return document.querySelector("#canvas")?.innerHTML || ""; };
+        const out = {};
+        out.album = /Artist ·/.test(await html("morphe_hide_album_cards")) && !/midnight tapes<\/div>/.test(await html("morphe_hide_album_cards", 200));
+        out.youMay = /You may like/.test(await html("morphe_hide_you_may_like_section"));
+        out.history = /Recent searches/.test(await html("morphe_settings_search_history"));
+        out.series = /Series/.test(await html("morphe_series_tracker"));
+        out.notif = /New Short from/.test(await html("morphe_hide_shorts_notifications"));
+        out.desc = /Description/.test(await html("morphe_hide_shorts_video_description"));
+        out.loop = /Loop \d of/.test(await html("morphe_loop_count", 3200)) === false;
+        out.vot = !/voice-over|Привет/.test(await html("morphe_vot_enabled"));
+        out.chapters = (await html("morphe_disable_chapter_skip_double_tap", 300), document.querySelectorAll("#canvas .dl7")[0]?.querySelectorAll(".finger, [class*=finger]").length >= 2);
+        setPref("morphe_speed_tap_and_hold", 0); commit(); const sp = await html("morphe_speed_tap_and_hold", 1200); out.speed0 = !/0x ▸▸/.test(sp);
+        out.mini = /Lo-fi beats/.test(await html("morphe_miniplayer_swipe_up_expand", 300));
+        return out;
+      });
+      const bad = Object.entries(r).filter(([, v]) => !v).map(([k]) => k);
+      ok(!errors.length, errors.join(" | "));
+      ok(!bad.length, `stories still drawn the old way: ${bad.join(", ")}`);
       await ctx.close();
     },
   },
