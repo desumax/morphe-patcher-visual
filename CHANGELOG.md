@@ -6,6 +6,19 @@ Versions carry no "-" suffix: Manager treats those as prereleases and leaves the
 The patcher engine's own changelog is in docs/PATCHER-CHANGELOG.md.
 
 
+# [0.1.20](https://github.com/desumax/morphe-patcher-visual/compare/v0.1.19...v0.1.20) (2026-11-29)
+
+
+### Bug Fixes
+
+* **YouTube - Visual settings editor:** No main menu flash when a card is tapped quickly after Back: the sliding screen hands over straight to the growing one
+* **YouTube - Visual settings editor:** A quick tap after Back waits for the old screen to slide off and opens the card under your finger
+* **YouTube - Visual settings editor:** The top bar fades in with the growing screen
+* **YouTube - Visual settings editor:** The UI design toggle keeps its words after a Back swipe
+* **YouTube - Visual settings editor:** A screen's bottom chips no longer blank as a Back swipe starts
+* **YouTube - Visual settings editor:** A tap right after the Back key is no longer lost
+
+
 # [0.1.19](https://github.com/desumax/morphe-patcher-visual/compare/v0.1.18...v0.1.19) (2026-11-28)
 
 
