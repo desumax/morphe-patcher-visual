@@ -102,27 +102,78 @@ if (INAPP) {
   // Whatever still moves toward the menu page reaches its end now. True when something did.
   const settle = () => {
     let did = false; const menu = $("picker");
-    if (peek && peek.leaving && peek.timer) { const done = peek.done; clearTimeout(peek.timer); peek.timer = 0; done(); did = true; } // the screen sliding away after a Back swipe
-    if (menuPage && menu._pop) { menu._pop.finish(); did = true; } // the menu growing out of the Back arrow
+    if (peek && peek.leaving && (peek.timer || peek.wait)) { const done = peek.done; clearTimeout(peek.timer); peek.timer = 0; peek.wait = false; __trace.mark("settle", "the Back slide ends at once (the screen was " + Math.round(peekGone() * 100) + "% away)"); done(); did = true; } // the screen sliding away after a Back swipe
+    if (menuPage && menu._pop) { __trace.mark("settle", "the menu's growth ends at once"); menu._pop.finish(); did = true; } // the menu growing out of the Back arrow
     return did;
   };
   const menuPart = x => (x && x.closest ? x.closest("#picker button, #picker [data-sec], #picker [data-group], #picker input, #picker a, #picker label") : null);
-  // (From the moment a Back swipe is let go the menu is the page, also where the old screen still slides
-  // over it: a quick tap is aimed at the card that is about to be there.)
+  // From the moment a Back swipe is let go the menu is the page, also where the old screen still slides
+  // over it: a quick tap is aimed at the card that is about to be there.
+  // A press does not end the motion (Max's phone, Nov 28, recorded with the trace: it did, so the old
+  // screen vanished in one step and the plain menu, with its own top bar, was drawn for as long as the finger
+  // was down, one frame, before the next screen began to grow: the flash). The motion goes on under the
+  // finger; when the finger lifts, the click ends it, is aimed, and starts the growth in the same step, so
+  // no frame of the plain menu is drawn between the sliding screen and the growing one.
+  // The press hurries the motion to its end (HURRY_MS), so the old screen is out of the way by the time the
+  // finger lifts and the next screen is drawn (on the phone it was a quarter of the way off and then gone in
+  // one step). While the finger is down the menu does not take over (it would show its own top bar for
+  // those frames): it does when the finger lifts without a tap.
+  const HURRY_MS = 90, HURRY_MIN = 40;
+  // (peek.key: Back from the key or the button, no finger on the edge. The app sends its start and then the
+  // Back itself; on the phone the two came 104 ms apart over two slow frames, and a tap between them was a
+  // plain tap on the old screen. From the key's start the screen is leaving: a tap waits for the Back.)
+  const moving = () => !!(peek && (peek.leaving ? peek.timer || peek.wait : peek.key)) || !!(menuPage && $("picker")._pop);
+  // the Back slide, from where the screen is now, to its end in HURRY_MS
+  const hurry = () => {
+    if (!(peek && peek.leaving && peek.timer) || peek.hurried) return;
+    const done = peek.done, es = getComputedStyle(ed), ps = getComputedStyle(pk), now = [es.transform, es.boxShadow, ps.transform, ps.opacity];
+    clearTimeout(peek.timer);
+    ed.style.transition = pk.style.transition = "none"; [ed.style.transform, ed.style.boxShadow, pk.style.transform, pk.style.opacity] = now;
+    void ed.offsetWidth; peek.hurried = true;
+    // the rest of the way takes its share of HURRY_MS: a screen that is nearly gone does not leave the
+    // menu standing still for the full time before the card grows (the phone: a pause of 5 to 8 frames)
+    peekTo(1, Math.max(HURRY_MIN, Math.round(HURRY_MS * (1 - peekGone()))), "cubic-bezier(.3, .7, .4, 1)", done);
+  };
+  // the slide is over: the menu takes over, and a tap that waited for it (the click below) goes on at once,
+  // in the same step, so the plain menu is not drawn in between
+  const peekOver = () => { const p = peek, tap = p && p.tap; if (!p) return; p.tap = null; p.done(); if (tap) tap(); };
   document.addEventListener("pointerdown", e => {
-    opened = null; resettled = settle();
+    opened = null; resettled = moving();
     if (!resettled) return;
-    // the tap belongs to what rests under the finger now
-    const real = document.elementFromPoint(e.clientX, e.clientY);
-    if (menuPart(real) !== menuPart(e.target)) e.stopPropagation(); // no press look or hold on a part that only passed under the finger
+    __trace.mark("press", "during a Back motion: it hurries on, the tap is aimed when the finger lifts");
+    e.stopPropagation(); // no press look or hold on a part that only passes under the finger
+    if (peek && peek.leaving && peek.timer) { hurry(); peek.held = true; }
+    else if (peek && peek.key && !peek.leaving) peek.rush = peek.held = true; // its slide hurries from the start (morpheBack)
+    else if (menuPage && $("picker")._pop) $("picker")._pop.updatePlaybackRate(2.5);
   }, true);
+  const lifted = () => {
+    if (!peek || !peek.held) return;
+    peek.held = false;
+    // (a tap's click comes right after and takes over itself, settle)
+    if (peek.wait) setTimeout(() => { if (peek && peek.wait) { peek.wait = false; peekOver(); } }, 80);
+  };
+  document.addEventListener("pointerup", lifted, true); document.addEventListener("pointercancel", lifted, true);
   document.addEventListener("click", e => {
-    const was = resettled; resettled = false;
-    if (was && e.isTrusted) {
-      const real = menuPart(document.elementFromPoint(e.clientX, e.clientY));
-      if (real !== menuPart(e.target)) { e.stopPropagation(); e.preventDefault(); if (real) real.click(); return; }
+    // A quick tap lifts while the old screen is still on its way out (the phone: the click came 30 to 45 ms
+    // after the press, the screen was 40% away and gone in one step). The tap waits the few frames the slide
+    // still takes, then goes to what rests under the finger there.
+    if (e.isTrusted && peek && (peek.leaving ? peek.timer : peek.key)) {
+      const x = e.clientX, y = e.clientY; hurry(); peek.rush = true; resettled = false;
+      __trace.mark("aim", "the tap waits for the old screen to leave (" + Math.round(peekGone() * 100) + "% away)");
+      peek.tap = () => { const real = menuPart(document.elementFromPoint(x, y)); __trace.mark("aim", real ? "the tap goes to what rests under the finger" : "nothing to tap rests under the finger: the tap is dropped"); if (real) real.click(); };
+      e.stopPropagation(); e.preventDefault(); return;
     }
-    settle(); // (a click without a press: a key, a script)
+    const was = resettled || moving(); resettled = false;
+    settle();
+    if (was && e.isTrusted) {
+      // the tap belongs to what rests under the finger now, not to what was passing there (a card of the
+      // menu while it grew, a row of the screen that was leaving)
+      const at = document.elementFromPoint(e.clientX, e.clientY), real = menuPart(at);
+      if (real ? real !== menuPart(e.target) : !(at && (at === e.target || e.target.contains(at)))) {
+        __trace.mark("aim", real ? "the tap goes to what rests under the finger" : "nothing to tap rests under the finger: the tap is dropped");
+        e.stopPropagation(); e.preventDefault(); if (real) real.click(); return;
+      }
+    }
     const c = menuPage && e.target.closest && e.target.closest("#picker .pick");
     opened = c ? { rect: stillRect(c), radius: getComputedStyle(c).borderRadius, t: performance.now() } : null;
   }, true);
@@ -133,6 +184,7 @@ if (INAPP) {
     if ($("picker")._pop) $("picker")._pop.finish(); // and so is a menu still growing out of the Back arrow
     // the card just tapped, before the menu goes: its screen grows out of it (cardGrow)
     const tap = !on && menuPage && opened && performance.now() - opened.t < 1000 && opened;
+    __trace.mark("nav", on ? `the menu takes over${src ? " (grows out of " + (src.id || "a button") + ")" : src === null ? " (already in place)" : ""}` : menuPage ? `the menu is left for ${section}${tap ? ", growing out of its card" : " WITHOUT a card to grow from"}` : "the menu is closed (it was not the page)");
     opened = null;
     menuPage = on;
     document.documentElement.classList.toggle("menupage", on);
@@ -141,15 +193,22 @@ if (INAPP) {
     // underneath). Closing: the menu doesn't shrink into a button, the screen grows from its card instead.
     pickerToggle(on, on ? (src === undefined ? null : src) : null);
     $("app").style.setProperty("--abh", document.querySelector(".appbar").offsetHeight + "px");
-    if (tap) cardGrow(tap.rect, tap.radius);
+    // The top bar's parts that have just appeared fade in: with the screen's growth when there is one (they
+    // stood there at full strength while the screen was still unseen), else over a few frames. On Max's phone
+    // (Nov 28, recorded) a part shown at once was sometimes drawn half-made on its first frame, as a
+    // blurred blob without its icon; at no strength that frame is not seen.
+    const bar = GLIDE_REDUCED.matches ? [] : [...document.querySelectorAll(on ? ".appbar .menutitle, .appbar > .barord" : ".appbar .secpill, .appbar #btnReset, .appbar .seg")].filter(x => x.offsetWidth)
+      .map(x => x.animate([{ opacity: 0, offset: 0 }], { duration: tap ? BAR_IN_MS + 40 : BAR_IN_MS, easing: "ease-out", fill: "backwards" }));
+    if (tap) cardGrow(tap.rect, tap.radius, bar);
   }
+  const BAR_IN_MS = 140;
   // A card opens its screen the way a popup opens from its button (Max, Nov 25: "cards on the main menu also
   // have a pop-in animation with the appropriate morph effect"): the screen starts as the card, in its
   // place and with its round corners, and grows to the whole page with the soft spring while the menu stays
   // still underneath. Going back stays the Back swipe (or the arrow).
-  function cardGrow(r, radius) {
+  function cardGrow(r, radius, bar = []) {
     const ed = document.querySelector(".editor"), root = document.documentElement;
-    if (GLIDE_REDUCED.matches || !r || r.width < 8) return;
+    if (GLIDE_REDUCED.matches || !r || r.width < 8 || __trace.flag("nogrow")) { quiet(); __trace.mark("grow", "none (reduced motion, no card, or switched off): the screen is in place at once"); return; }
     if (ed._grow) ed._grow.cancel();
     root.classList.add("cardgrow");
     // Max, Nov 26 evening: the top two cards began their growth at the top edge of the menu, not at their
@@ -170,11 +229,14 @@ if (INAPP) {
     // Max, Nov 26 (every card: "animates open and then pops/flashes"). The new screen is drawn in the same
     // moment, so the first frame came late and the growth was already halfway (46% -> 82% in one frame):
     // it now waits, as the card, until the first frame is drawn and starts from there.
-    a.pause(); requestAnimationFrame(() => requestAnimationFrame(() => { if (ed._grow === a) a.play(); }));
+    __trace.mark("grow", `waits as the card at ${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.width)}x${Math.round(r.height)}`);
+    a.pause(); bar.forEach(x => x.pause());
+    requestAnimationFrame(() => requestAnimationFrame(() => { bar.forEach(x => x.play()); if (ed._grow === a) { a.play(); __trace.mark("grow", "plays"); } }));
     // And at the end the menu under it (closed, but held in place while the screen grew) faded out over
     // the screen for 200 ms. It goes at once instead, the way the Back swipe puts it away (peekreset).
     const end = () => {
       if (ed._grow !== a) return; ed._grow = null; ed.style.transformOrigin = "";
+      __trace.mark("grow", a.playState === "finished" ? "ended" : "stopped early at " + Math.round(a.currentTime || 0) + " ms");
       quiet(); root.classList.remove("cardgrow");
     };
     a.onfinish = end; a.oncancel = end; ed._growEnd = end; // (stopGrow ends it early: Back, or another motion, while it grows)
@@ -310,6 +372,8 @@ if (INAPP) {
     pk.style.transform = `translateX(${-s * 30 * (1 - f)}%)`;
     pk.style.opacity = String(.7 + .3 * f);
   };
+  // how far the screen is right now (its slide is a transition): 0 in place, 1 gone
+  const peekGone = () => { const m = /matrix\(([^)]+)\)/.exec(getComputedStyle(ed).transform); return m ? Math.min(1, Math.abs(+m[1].split(",")[4]) / peekW()) : 0; };
   const peekAt = (p, x) => {
     if (typeof x === "number" && isFinite(x)) return Math.min(1, Math.max(0, (peek.edge === 1 ? peek.x - x : x - peek.x) / peekW()));
     return Math.min(1, Math.max(0, p)) * .45; // an older app: the progress only
@@ -328,10 +392,27 @@ if (INAPP) {
     peek = null;
   };
   // from where the screen is to f, then done (the spring when it comes back, a quick glide when it leaves)
+  // The slide's own end is the signal that it is over (its transition ending), not a clock started beside
+  // it: on the phone a slow frame (46 to 75 ms) as the hurried slide began made the slide start late, the
+  // clock ran out first, and the last 4 to 9% of the old screen went in one step. The clock stays as a net,
+  // for a slide that never ends by itself; a slide with no way to go is over at once.
   const peekTo = (f, ms, ease, done) => {
-    const t = `${ms}ms ${ease}`;
+    __trace.mark("peek", `${f ? "slides away" : "springs back"} over ${ms} ms from ${peek.f.toFixed(2)}`);
+    if (__trace.flag("nogrow")) ms = 0;
+    const t = `${ms}ms ${ease}`, still = !ms || Math.abs(peekGone() - f) < .004, p = peek;
     ed.style.transition = `transform ${t}, box-shadow ${t}`; pk.style.transition = `transform ${t}, opacity ${t}`;
-    peekDraw(f); peek.done = done; peek.timer = setTimeout(done, ms + 20);
+    peekDraw(f); p.done = done;
+    if (ed._peekEnd) ed.removeEventListener("transitionend", ed._peekEnd);
+    const over = () => {
+      if (peek !== p || !p.timer) return;
+      clearTimeout(p.timer); ed.removeEventListener("transitionend", ed._peekEnd); ed._peekEnd = null;
+      // the slide is over while the finger that hurried it is still down: the menu takes over when it lifts
+      if (p.held) { p.timer = 0; p.wait = true; __trace.mark("peek", "over; the menu takes over when the finger lifts"); return; }
+      if (p.tap) { p.timer = 0; peekOver(); } else done();
+    };
+    ed._peekEnd = e => { if (e.target === ed && e.propertyName === "transform") over(); };
+    ed.addEventListener("transitionend", ed._peekEnd);
+    p.timer = setTimeout(over, still ? 0 : ms + 150);
   };
   // The menu page under a Back swipe: the whole editor shrinks toward the finger with round corners (as
   // Android shows the screen it goes back to), and letting go leaves (leaveOut). Not while a restart waits:
@@ -359,15 +440,23 @@ if (INAPP) {
     if (!canPeek()) return;
     stopGrow(); // a screen still growing out of its card is in place before it follows the finger
     if (peek) { clearTimeout(peek.timer); peekEnd(true); }
-    peek = { edge: edge === 1 ? 1 : 0, x: typeof x === "number" && isFinite(x) ? x : (edge === 1 ? peekW() : 0), f: 0 };
+    peek = { edge: edge === 1 ? 1 : 0, key: edge === 2, x: typeof x === "number" && isFinite(x) ? x : (edge === 1 ? peekW() : 0), f: 0 };
+    if (pickDirty) paintPicker(); // (left undrawn when its last card was tapped, list.js renderBar)
     pk.classList.add("open"); // the menu, drawn behind the screen
     document.documentElement.classList.add("peekback");
-    ed.style.transition = pk.style.transition = "none"; peekDraw(0);
+    // The menu is complete from the swipe's first frame: its three-way toggles get their thumbs (they can
+    // be measured now) and the glass its lenses, worked out where the menu rests, before it is put beside
+    // the screen. Under the swipe it starts 30% to one side, so a thumb near that edge counted as off the
+    // screen and got its lens only when the menu took over: in the very frames a tapped card began to grow,
+    // and on the phone the UI design toggle was drawn without its words and thumb for one of them.
+    ed.style.transition = pk.style.transition = "none"; pk.style.transform = "none";
+    placeSeg3(); liquidSync(0, true);
+    peekDraw(0);
   };
-  window.morpheBackProgress = (p, x) => { if (lp) lpDraw(leaveAt(p, x)); else if (peek && !peek.timer) peekDraw(peekAt(p, x)); };
+  window.morpheBackProgress = (p, x) => { if (lp) lpDraw(leaveAt(p, x)); else if (peek && !peek.timer && !peek.leaving) peekDraw(peekAt(p, x)); };
   window.morpheBackCancel = () => {
     if (lp) return leaveBack();
-    if (!peek || peek.timer) return;
+    if (!peek || peek.timer || peek.leaving) return;
     // no overshoot: a spring past the start showed a strip of the menu at the other edge for a moment
     peekTo(0, 320, "cubic-bezier(.2, .8, .3, 1)", () => { if (!peek) return; peekEnd(true); });
   };
@@ -375,12 +464,24 @@ if (INAPP) {
   window.morpheBack = () => {
     if (lp) { lp = null; return leave(); }
     if (!peek) return keyBack();
-    if (peek.timer) return;
+    if (peek.timer || peek.leaving) return;
     // the gesture was let go: the screen slides the rest of the way, then the menu page takes over
     const left = 1 - peek.f;
     peek.leaving = true; // from here the menu is the page: a press ends the slide at once (settle)
     peekTo(1, Math.round(140 + 160 * left), "cubic-bezier(.2, .8, .3, 1)", () => { peekEnd(); setMenu(true, null); });
+    if (peek.rush) hurry(); // a tap already waits for this Back (it came between the key's start and the Back)
   };
+  // every call from the app is noted when it arrives (the Back gesture's progress only once per gesture)
+  let steps = 0;
+  for (const name of ["morpheBack", "morpheBackStart", "morpheBackCancel", "morpheBackProgress", "morpheEnter", "morpheReloadValues", "morpheNativeDialog", "morpheNativeDialogClosed"]) {
+    const real = window[name]; if (typeof real !== "function") continue;
+    window[name] = function (...a) {
+      if (name === "morpheBackStart") steps = 0;
+      if (name !== "morpheBackProgress") __trace.mark("java", `${name}(${a.map(x => typeof x === "number" ? Math.round(x * 100) / 100 : typeof x).join(", ")})`);
+      else if (!steps++) __trace.mark("java", "morpheBackProgress (the first of this gesture)");
+      return real.apply(this, a);
+    };
+  }
   // the page's own edge swipe (where the system doesn't take the edge)
   (() => {
     let sw = null;

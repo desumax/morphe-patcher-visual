@@ -2324,49 +2324,128 @@ const CHECKS = [
       for (const back of ["swipe", "arrow", "key"]) for (const wait of [0, 60, 150, 300]) for (const to of ["g_browse", "g_app"]) cases.push({ back, wait, to });
       // the finger goes down while the Back motion is still finishing and lifts after it (what Max's quick taps do)
       cases.push({ back: "swipe", wait: 120, to: "g_browse", hold: 250 }, { back: "swipe", wait: 120, to: "g_app", hold: 250 }, { back: "arrow", wait: 40, to: "g_browse", hold: 250 });
+      // Max's phone, test 19 (recorded with the trace): the finger is down for a few frames, all of them within
+      // the Back slide. The slide was ended at the press, and the plain menu, with its own top bar, was drawn
+      // until the finger lifted: one frame of the main menu between the sliding screen and the growing one.
+      cases.push({ back: "swipe", wait: 20, to: "g_browse", hold: 60, direct: true }, { back: "swipe", wait: 20, to: "g_app", hold: 60, direct: true }, { back: "swipe", wait: 60, to: "g_browse", hold: 45, direct: true });
+      // The phone's Back key (the system sends a gesture start and Back at once: the screen slides away from
+      // its place, 300 ms). Recorded: the screen was a quarter of the way off at the tap and gone in one step.
+      cases.push({ back: "system", wait: 20, to: "g_browse", hold: 60, direct: true }, { back: "system", wait: 50, to: "g_app", hold: 60, direct: true }, { back: "system", wait: 150, to: "g_browse", hold: 60, direct: true },
+        { back: "system", wait: 60, to: "g_browse", hold: 260, direct: true }); // a slow tap: the slide is over while the finger is still down
+      // Second phone run: the click came 30 to 45 ms after the press, before the hurried slide had shown: the
+      // old screen was 40% away (Back key) or 70% (swipe) and gone in one step.
+      cases.push({ back: "system", wait: 20, to: "g_browse", hold: 30, direct: true }, { back: "system", wait: 20, to: "g_app", hold: 35, direct: true }, { back: "swipe", wait: 20, to: "g_browse", hold: 30, direct: true }, { back: "swipe", wait: 50, to: "g_app", hold: 40, direct: true }, { back: "system", wait: 0, to: "g_browse", direct: true });
+      // Fourth phone run: a slow frame (46 to 75 ms) as the hurried slide began; the slide started late, its
+      // clock ran out first, and the last 4 to 9% of the old screen went in one step (2 of 6 Back key runs).
+      cases.push({ back: "system", wait: 20, to: "g_browse", hold: 30, direct: true, stall: 70 }, { back: "system", wait: 50, to: "g_app", hold: 35, direct: true, stall: 60 }, { back: "swipe", wait: 20, to: "g_browse", hold: 30, direct: true, stall: 60 });
+      // Fifth phone run: the key's Back arrived 104 ms after its start (two slow frames); the tap fell between
+      // the two and was a plain tap on the old screen: the card never opened (1 of 13 Back key runs).
+      cases.push({ back: "late", gap: 110, wait: 20, to: "g_browse", hold: 25, direct: true }, { back: "late", gap: 110, wait: 40, to: "g_app", hold: 30, direct: true }, { back: "late", gap: 60, wait: 10, to: "g_browse", hold: 120, direct: true });
       // Back while the screen is still growing out of its card, then the next card at once
       cases.push({ back: "arrow", wait: 80, to: "g_browse", early: 90 }, { back: "swipe", wait: 80, to: "g_browse", early: 90 }, { back: "key", wait: 0, to: "g_app", early: 150 });
       // a mouse (the App view in a browser): the press and the release can land on different parts of a moving menu
       cases.push({ back: "arrow", wait: 60, to: "g_browse", mouse: true }, { back: "key", wait: 0, to: "g_browse", mouse: true });
       for (const c of cases) {
-        const tag = `${c.back} back, ${c.to === "g_app" ? "same" : "other"} card after ${c.wait} ms${c.hold ? ", finger down " + c.hold + " ms" : ""}${c.early ? ", Back " + c.early + " ms into the growth" : ""}${c.mouse ? ", mouse" : ""}`;
+        const tag = (c.stall ? `a ${c.stall} ms slow frame as the slide hurries, ` : "") + `${c.back === "late" ? "Back key whose Back comes " + c.gap + " ms after its start" : c.back + " back"}, ${c.to === "g_app" ? "same" : "other"} card after ${c.wait} ms${c.hold ? ", finger down " + c.hold + " ms" : ""}${c.early ? ", Back " + c.early + " ms into the growth" : ""}${c.mouse ? ", mouse" : ""}`;
         if (await p.evaluate(() => document.documentElement.classList.contains("menupage"))) { await p.touchscreen.tap(...mid("g_app")); await sleep(c.early || 900); }
         else if (await p.evaluate(() => section !== "misc")) { await p.evaluate(() => { setPicker(true); }); await sleep(700); await p.touchscreen.tap(...mid("g_app")); await sleep(c.early || 900); }
         await p.evaluate(() => {
-          const ed = document.querySelector(".editor"), pk = $("picker"), root = document.documentElement, out = window.__nav = { fr: [], tap: -1, first: null }, t0 = performance.now();
+          const ed = document.querySelector(".editor"), pk = $("picker"), root = document.documentElement, out = window.__nav = { fr: [], tap: -1, first: null, gone: null, bar: null, x: 0 }, t0 = performance.now();
           const f = () => {
             if (window.__nav !== out || performance.now() - t0 > 2500) return;
             const es = getComputedStyle(ed), m = /matrix\(([\d.]+)/.exec(es.transform);
+            if (root.classList.contains("peekback")) { const q = /matrix\(([^)]+)\)/.exec(es.transform); out.x = q ? Math.abs(+q[1].split(",")[4]) / ed.offsetWidth : 0; } // how far the old screen has slid
+            if (!out.first && ed._grow && out.tap >= 0) { out.gone = out.x; out.bar = +getComputedStyle($("secPill")).opacity; out.kept = !!window.__card && window.__card.isConnected; }
             if (!out.first && ed._grow && out.tap >= 0) { // the growth's first frame: it waits there, as the card
               const b = ed.getBoundingClientRect(), k = b.height / ed.offsetHeight, v = ((/inset\(([^)]*?)(?: round|\))/.exec(es.clipPath) || [])[1] || "0").trim().split(/\s+/).map(parseFloat), q = [v[0], v[1] ?? v[0], v[2] ?? v[0], v[3] ?? v[1] ?? v[0]];
               out.first = [b.left + q[3] * k, b.top + q[0] * k, b.right - q[1] * k, b.bottom - q[2] * k];
             }
-            out.fr.push({ grow: root.classList.contains("cardgrow"), menu: root.classList.contains("menupage") || root.classList.contains("peekback"), op: +es.opacity, sc: m ? +m[1] : 1, pk: +getComputedStyle(pk).opacity });
+            out.fr.push({ x: root.classList.contains("peekback") ? out.x : root.classList.contains("menupage") ? 1 : 0, grow: root.classList.contains("cardgrow"), page: root.classList.contains("menupage"), menu: root.classList.contains("menupage") || root.classList.contains("peekback"), op: +es.opacity, sc: m ? +m[1] : 1, pk: +getComputedStyle(pk).opacity });
             requestAnimationFrame(f);
           };
           requestAnimationFrame(f);
         });
         if (c.back === "arrow") { const b = await p.evaluate(() => { const r = $("btnBack").getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }); if (c.mouse) await p.mouse.click(b[0], b[1]); else await p.touchscreen.tap(b[0], b[1]); }
         else if (c.back === "key") await p.evaluate(() => morpheBack());
+        else if (c.back === "system") await p.evaluate(() => { morpheBackStart(2, 0); morpheBack(); });
+        else if (c.back === "late") await p.evaluate(g => { morpheBackStart(2, 0); setTimeout(() => morpheBack(), g); }, c.gap);
         else { await p.evaluate(() => morpheBackStart(0, 0)); for (let i = 1; i <= 6; i++) { await p.evaluate(i => morpheBackProgress(i / 12, i * 30), i); await sleep(16); } await p.evaluate(() => morpheBack()); }
         await sleep(c.wait);
         const xy = mid(c.to);
-        await p.evaluate(() => { window.__nav.tap = window.__nav.fr.length; });
+        await p.evaluate(g => { __trace.clear(); window.__nav.tap = window.__nav.fr.length; window.__card = document.querySelector(`#pickGrid [data-group="${g}"]`); }, c.to);
+        // the slow frame comes right after the hurried slide is set off, before its first frame (wherever else
+        // it fell, it hid the growth's first frames from this check's own watching, now and then)
+        if (c.stall) await p.evaluate(ms => { const real = __trace.mark; __trace.mark = (k, t) => { real(k, t); if (k === "peek" && /^slides away/.test(t)) { __trace.mark = real; Promise.resolve().then(() => { const t0 = performance.now(); while (performance.now() - t0 < ms); }); } }; }, c.stall);
         if (c.hold) { await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: xy[0], y: xy[1] }] }); await sleep(c.hold); await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); }
         else if (c.mouse) await p.mouse.click(xy[0], xy[1]);
         else await p.touchscreen.tap(xy[0], xy[1]);
         await sleep(1100);
-        const r = await p.evaluate(() => ({ ...window.__nav, menu: document.documentElement.classList.contains("menupage"), group: groupOf(section).id }));
+        const r = await p.evaluate(() => ({ ...window.__nav, trace: __trace.dump(), menu: document.documentElement.classList.contains("menupage"), group: groupOf(section).id }));
         if (r.menu) { bad.push(`${tag}: the tap was lost, the menu is still the page`); continue; }
         if (r.group !== c.to) { bad.push(`${tag}: opened ${r.group}, not the card under the finger`); continue; }
         const fr = r.fr.slice(r.tap);
         if (!fr.some(x => x.grow && x.op > .05 && x.sc < .7)) bad.push(`${tag}: the opening animation was skipped`);
         else if (!r.first || Math.max(...r.first.map((v, j) => Math.abs(v - rest[c.to][j]))) > 4) bad.push(`${tag}: the screen grew from ${r.first ? Math.round(Math.max(...r.first.map((v, j) => Math.abs(v - rest[c.to][j])))) + "px beside" : "somewhere other than"} its card`);
+        if (r.kept === false) bad.push(`${tag}: the menu was built again on the tap that left it`);
+        if (r.bar > .2) bad.push(`${tag}: the top bar's new buttons stood at full strength (${r.bar.toFixed(2)}) while the screen was still unseen`);
+        if (c.stall && r.gone < .97) bad.push(`${tag}: the old screen was only ${Math.round(r.gone * 100)}% away when it was cut`);
+        else if (c.direct && r.gone < .85) bad.push(`${tag}: the old screen was only ${Math.round(r.gone * 100)}% away when it was cut`);
+        // the wait for the old screen is no longer than the way it still has to go (the phone: with the full
+        // time whatever was left, the menu stood still for 5 to 8 frames before the card grew)
+        if (c.direct) {
+          const at = k => { const l = r.trace.split("\n").find(l => l.split("\t")[1] === k[0] && l.split("\t")[2].startsWith(k[1])); return l ? parseFloat(l) : NaN; };
+          const took = at(["nav", "the menu takes over"]) - at(["press", ""]), left = 1 - ((r.fr[Math.max(0, r.tap - 1)] || {}).x ?? 0), most = Math.max(Math.max(40, 90 * left) + 45, (c.hold || 0) + 60) + (c.stall || 0) + (c.gap || 0); // (or when the finger lifts, if that is later)
+          if (took > most) bad.push(`${tag}: the old screen had ${Math.round(left * 100)}% of its way to go at the tap, and the menu took over only ${Math.round(took)} ms after the press (at most ${Math.round(most)})`);
+        }
+        if (c.direct && fr.some(x => x.page)) bad.push(`${tag}: the plain menu page was drawn for ${fr.filter(x => x.page).length} frame(s) between the sliding screen and the growing one`);
         const flash = fr.find(x => !x.grow && !x.menu && x.pk > .02);
         if (flash) bad.push(`${tag}: the main menu showed over the new screen (opacity ${flash.pk.toFixed(2)})`);
       }
       await ctx.close();
       ok(!bad.length, bad.join("; "));
+    },
+  },
+  {
+    name: "menu-glass-is-complete-before-a-card-opens-after-a-back-swipe",
+    report: "Nov 28 (phone recordings): after a Back swipe and a quick tap on a card, the menu's UI design toggle was drawn without its words and thumb for one frame of the growth",
+    async run() {
+      const { p, ctx } = await open("app/index.html", { viewport: { width: 412, height: 915 }, touch: true });
+      await p.evaluate(() => { uiPick("glass"); }); await sleep(1200);
+      await p.evaluate(() => { if ($("phone").dataset.gt !== "2") { glassForced = 2; glassTierApply(); } lastTab.g_app = "misc"; design = "clean"; renderBar(); renderList(); if (!pickerOpen) setPicker(true); }); await sleep(900);
+      ok(await p.evaluate(() => $("phone").dataset.gt === "2" && /lens/.test(document.querySelector("#picker .uirow .seg3-th").style.backdropFilter)), "Full glass could not be switched on for this check (the toggle's thumb wears no lens on the open menu)");
+      const xy = g => p.evaluate(g => { const r = document.querySelector(`#pickGrid [data-group="${g}"]`).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }, g);
+      const app = await xy("g_app"), browse = await xy("g_browse");
+      // from either edge: under the swipe the menu starts 30% to the side, so a thumb near that edge was
+      // off the screen when the glass was dealt (the recordings swiped from the right, UI design on Glass)
+      for (const [wait, edge] of [[1500, 1], [300, 1], [1500, 0], [300, 0]]) { // the menu drawn again while hidden (900 ms after its card was tapped), and not yet
+        await p.touchscreen.tap(...app); await sleep(wait);
+        await p.evaluate(() => {
+          const out = window.__lens = { fr: [], tap: -1 }, t0 = performance.now(), root = document.documentElement;
+          const f = () => { if (window.__lens !== out || performance.now() - t0 > 2200) return;
+            const segs = [...document.querySelectorAll("#picker .seg3")];
+            out.fr.push({ scr: [...document.querySelectorAll("#scroller .lt7 > i, #scroller .ctl .opt")].map(e => e.style.backdropFilter ? 1 : 0).join(""), lens: segs.map(s => s.querySelector(".seg3-th").style.backdropFilter).join(" | "), th: segs.every(s => s.classList.contains("th")), peek: root.classList.contains("peekback"), grow: root.classList.contains("cardgrow") }); requestAnimationFrame(f); };
+          requestAnimationFrame(f);
+        });
+        const worn = await p.evaluate(() => [...document.querySelectorAll("#scroller .lt7 > i, #scroller .ctl .opt")].map(e => e.style.backdropFilter ? 1 : 0).join(""));
+        ok(wait < 1000 || (worn.match(/1/g) || []).length >= 5, `swipe from the ${edge ? "right" : "left"}, card opened ${wait} ms before: the screen under the swipe has only ${(worn.match(/1/g) || []).length} glass thumbs (${worn}), too few to meet the limit together with the menu's`);
+        await p.evaluate(e => morpheBackStart(e, e ? innerWidth : 0), edge); for (let i = 1; i <= 8; i++) { await p.evaluate(([e, i]) => morpheBackProgress(i / 12, e ? innerWidth - i * 30 : i * 30), [edge, i]); await sleep(30); }
+        await p.evaluate(() => morpheBack()); await sleep(50);
+        await p.evaluate(() => { window.__lens.tap = window.__lens.fr.length; });
+        await p.touchscreen.tap(...browse); await sleep(900);
+        const r = await p.evaluate(() => ({ ...window.__lens, group: groupOf(section).id }));
+        const tag = `swipe from the ${edge ? "right" : "left"}, card opened ${wait} ms before`, swipe = r.fr.slice(0, r.tap).filter(x => x.peek), grow = r.fr.slice(r.tap).filter(x => x.grow);
+        ok(r.group === "g_browse", `${tag}: the tap opened ${r.group}`);
+        ok(swipe.length > 4 && grow.length > 4, `${tag}: the swipe (${swipe.length} frames) or the growth (${grow.length}) was not seen`);
+        const bare = x => !x.th || x.lens.split(" | ").some(v => !/lens/.test(v)), late = swipe.filter(bare).length;
+        ok(!late, `${tag}: under the swipe a three-way toggle of the menu had no ${swipe.some(x => !x.th) ? "thumb" : "lens on its thumb"} for ${late} of ${swipe.length} frames (it arrives when a card is tapped, in the growth's first frames)`);
+        // the screen's own glass is not dealt again as the swipe starts (the phone: the chips of its bottom card blank for a frame or two)
+        const lost = wait < 1000 ? -1 : swipe.findIndex(x => x.scr !== worn); // (a screen opened a moment ago still gets its first glass)
+        ok(lost < 0, `${tag}: the screen's glass thumbs changed in frame ${lost + 1} of the swipe (${worn} to ${lost >= 0 ? swipe[lost].scr : ""}): its chips blank for a frame`);
+        const last = swipe[swipe.length - 1], turn = grow.findIndex(x => x.lens !== last.lens || x.th !== last.th);
+        ok(turn < 0, `${tag}: the toggles' glass changed in frame ${turn + 1} of the growth ("${last.lens}" to "${turn >= 0 ? grow[turn].lens : ""}")`);
+        await p.evaluate(() => { setPicker(true); }); await sleep(900);
+      }
+      await ctx.close();
     },
   },
   {

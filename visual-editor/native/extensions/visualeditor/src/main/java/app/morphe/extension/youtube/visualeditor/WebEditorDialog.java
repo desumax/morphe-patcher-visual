@@ -128,7 +128,10 @@ final class WebEditorDialog extends Dialog {
 
         // Remote debugging only on the Android emulator (ro.kernel.qemu), never on a phone: the
         // development loop drives and screenshots the editor through Chrome DevTools.
-        if (isEmulator()) WebView.setWebContentsDebuggingEnabled(true);
+        // On a phone only in a debug run, switched on from a computer for this boot:
+        //   adb shell setprop debug.morphe.ve 1
+        // The page then also records every frame (window.__trace, app-pre.js) and logs it (trace below).
+        if (isEmulator() || debugRun()) WebView.setWebContentsDebuggingEnabled(true);
         web = new WebView(activity);
         web.setBackgroundColor(0xFF0F0F0F);
         // The page comes in once it has drawn its first screen (MorpheApp.ready), so the WebView's
@@ -428,6 +431,19 @@ final class WebEditorDialog extends Dialog {
             });
         }
 
+        /** "1" in a debug run (debugRun): the page then records every frame (window.__trace). */
+        @JavascriptInterface
+        public String debug() {
+            return debugRun() ? "1" : "0";
+        }
+
+        /** The page's trace, to the log: adb logcat -s MorpheVE */
+        @JavascriptInterface
+        public void trace(String lines) {
+            if (lines == null) return;
+            for (String line : lines.split("\n")) android.util.Log.i("MorpheVE", line);
+        }
+
         /** A button of a Morphe dialog the page is showing in its own design (NativeDialogMirror). */
         @JavascriptInterface
         public void dialogButton(int id, int index, String inputsJson) {
@@ -636,12 +652,14 @@ final class WebEditorDialog extends Dialog {
                 // the finger's place goes along in page px (the page is drawn at the screen's density),
                 // so the screen can follow the finger exactly
                 @Override public void onBackStarted(android.window.BackEvent e) {
+                    note("Back gesture starts");
                     js("window.morpheBackStart && morpheBackStart(" + e.getSwipeEdge() + "," + pagePx(e.getTouchX()) + ")");
                 }
                 @Override public void onBackProgressed(android.window.BackEvent e) {
                     js("window.morpheBackProgress && morpheBackProgress(" + e.getProgress() + "," + pagePx(e.getTouchX()) + ")");
                 }
                 @Override public void onBackCancelled() {
+                    note("Back gesture cancelled");
                     js("window.morpheBackCancel && morpheBackCancel()");
                 }
                 @Override public void onBackInvoked() {
@@ -669,6 +687,15 @@ final class WebEditorDialog extends Dialog {
         if (destroyed) return;
         VisualEditorEntry.unsupported(activity);
         dismiss();
+    }
+
+    /**
+     * Debug runs only: when the app sent something to the page, by the app's clock. The page notes when it
+     * arrived, so the trace shows how late (and in which order) Back reaches it.
+     */
+    private void note(String what) {
+        if (destroyed || !debugRun()) return;
+        web.evaluateJavascript("window.__trace && __trace.mark('app', " + JSONObject.quote(what + ", sent at " + android.os.SystemClock.uptimeMillis() + " (app clock)") + ")", null);
     }
 
     private void js(String code) {
@@ -779,6 +806,7 @@ final class WebEditorDialog extends Dialog {
 
     @Override
     public void onBackPressed() {
+        note("Back");
         web.evaluateJavascript("window.morpheBack ? (morpheBack(), 'ok') : 'none'", r -> {
             if (r == null || r.contains("none")) {
                 afterAction();
@@ -829,6 +857,17 @@ final class WebEditorDialog extends Dialog {
         } catch (Throwable ignored) {
         }
         // A restart left for later: Morphe's own settings ask for it when they are closed.
+    }
+
+    /** A debug run, asked for over adb (debug.morphe.ve = 1): never set on a phone in normal use. */
+    private static boolean debugRun() {
+        try {
+            Class<?> sp = Class.forName("android.os.SystemProperties");
+            Object v = sp.getMethod("get", String.class).invoke(null, "debug.morphe.ve");
+            return "1".equals(v);
+        } catch (Throwable ex) {
+            return false;
+        }
     }
 
     private static boolean isEmulator() {
