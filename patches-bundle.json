@@ -1,6 +1,6 @@
 {
-  "created_at": "2026-11-29T08:52:06",
-  "description": "### Test 20 (2026-11-29)\n\n**Bug Fixes**\n- No main menu flash when a card is tapped quickly after Back: the sliding screen hands over straight to the growing one\n- A quick tap after Back waits for the old screen to slide off and opens the card under your finger\n- The top bar fades in with the growing screen\n- The UI design toggle keeps its words after a Back swipe\n- A screen's bottom chips no longer blank as a Back swipe starts\n- A tap right after the Back key is no longer lost",
-  "download_url": "https://github.com/desumax/morphe-patcher-visual/releases/download/v0.1.20/morphe-visual-editor-0.1.20.mpp",
-  "version": "0.1.20"
+  "created_at": "2026-11-29T21:57:21",
+  "description": "### Test 21 (2026-11-29)\n\n**Features**\n- Colour settings open a colour picker in the editor's design, and the preview follows the colour live\n- Library / You bottom menu filter and Feed flyout menu filter list their menus' items as toggles, each drawn where it sits in its menu\n- Feed > Home is grouped under headings\n- Editor text is 10% larger, with controls kept at their size\n- Glass: toggles, option pills, tabs and the value wheel bend their words only while they move\n- About 30 stories redrawn to match Morphe's code (Album cards, Loop count, Double-tap chapter skip, Autoplay in background and more)\n- Locked rows name the setting that unlocks them; rows with the same title say which screen they belong to\n\n**Bug Fixes**\n- No main menu flash when a card is opened right after Back (traced on the phone: the menu showed through for one frame)\n- Pictures in flex rows keep their shape (Artist cards and others)\n- Half phones fade over a shorter edge, and stories stay clear of the fade",
+  "download_url": "https://github.com/desumax/morphe-patcher-visual/releases/download/v0.1.21/morphe-visual-editor-0.1.21.mpp",
+  "version": "0.1.21"
 }

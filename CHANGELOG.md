@@ -6,6 +6,27 @@ Versions carry no "-" suffix: Manager treats those as prereleases and leaves the
 The patcher engine's own changelog is in docs/PATCHER-CHANGELOG.md.
 
 
+# [0.1.21](https://github.com/desumax/morphe-patcher-visual/compare/v0.1.20...v0.1.21) (2026-11-29)
+
+
+### Features
+
+* **YouTube - Visual settings editor:** Colour settings open a colour picker in the editor's design, and the preview follows the colour live
+* **YouTube - Visual settings editor:** Library / You bottom menu filter and Feed flyout menu filter list their menus' items as toggles, each drawn where it sits in its menu
+* **YouTube - Visual settings editor:** Feed > Home is grouped under headings
+* **YouTube - Visual settings editor:** Editor text is 10% larger, with controls kept at their size
+* **YouTube - Visual settings editor:** Glass: toggles, option pills, tabs and the value wheel bend their words only while they move
+* **YouTube - Visual settings editor:** About 30 stories redrawn to match Morphe's code (Album cards, Loop count, Double-tap chapter skip, Autoplay in background and more)
+* **YouTube - Visual settings editor:** Locked rows name the setting that unlocks them; rows with the same title say which screen they belong to
+
+
+### Bug Fixes
+
+* **YouTube - Visual settings editor:** No main menu flash when a card is opened right after Back (traced on the phone: the menu showed through for one frame)
+* **YouTube - Visual settings editor:** Pictures in flex rows keep their shape (Artist cards and others)
+* **YouTube - Visual settings editor:** Half phones fade over a shorter edge, and stories stay clear of the fade
+
+
 # [0.1.20](https://github.com/desumax/morphe-patcher-visual/compare/v0.1.19...v0.1.20) (2026-11-29)
 
 
