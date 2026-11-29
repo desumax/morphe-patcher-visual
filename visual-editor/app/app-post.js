@@ -201,7 +201,7 @@ if (INAPP) {
       .map(x => x.animate([{ opacity: 0, offset: 0 }], { duration: tap ? BAR_IN_MS + 40 : BAR_IN_MS, easing: "ease-out", fill: "backwards" }));
     if (tap) cardGrow(tap.rect, tap.radius, bar);
   }
-  const BAR_IN_MS = 140;
+  const BAR_IN_MS = 140, GROWN_AT = .7; // (share of the growth's time after which the screen covers the menu)
   // A card opens its screen the way a popup opens from its button (Max, Nov 25: "cards on the main menu also
   // have a pop-in animation with the appropriate morph effect"): the screen starts as the card, in its
   // place and with its round corners, and grows to the whole page with the soft spring while the menu stays
@@ -231,13 +231,19 @@ if (INAPP) {
     // it now waits, as the card, until the first frame is drawn and starts from there.
     __trace.mark("grow", `waits as the card at ${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.width)}x${Math.round(r.height)}`);
     a.pause(); bar.forEach(x => x.pause());
-    requestAnimationFrame(() => requestAnimationFrame(() => { bar.forEach(x => x.play()); if (ed._grow === a) { a.play(); __trace.mark("grow", "plays"); } }));
+    requestAnimationFrame(() => requestAnimationFrame(() => { bar.forEach(x => x.play()); if (ed._grow === a) { a.play(); __trace.mark("grow", "plays"); covered(); } }));
+    // Max's phone, Nov 29 (recorded with debug off, then traced): a tap within about 0.6 s of a Back showed
+    // the whole menu for one frame near the end of the growth. At about 92% the WebView makes a new mask for
+    // the screen's card-shaped clip, and after a Back it was sometimes drawn before it was ready: for that
+    // frame the screen was not drawn and the menu under it showed through. By GROWN_AT the screen covers the
+    // menu, which then is put away (html.grown, app.css), so nothing is left to show through.
+    const covered = () => { if (ed._grow !== a) return; if (a.playState === "running" && a.currentTime >= GROWN_AT * (DLG_OPEN_MS + 30)) { root.classList.add("grown"); __trace.mark("grow", "covers the menu, which is put away"); } else if (a.playState === "running" || a.playState === "paused") requestAnimationFrame(covered); };
     // And at the end the menu under it (closed, but held in place while the screen grew) faded out over
     // the screen for 200 ms. It goes at once instead, the way the Back swipe puts it away (peekreset).
     const end = () => {
       if (ed._grow !== a) return; ed._grow = null; ed.style.transformOrigin = "";
       __trace.mark("grow", a.playState === "finished" ? "ended" : "stopped early at " + Math.round(a.currentTime || 0) + " ms");
-      quiet(); root.classList.remove("cardgrow");
+      quiet(); root.classList.remove("cardgrow", "grown");
     };
     a.onfinish = end; a.oncancel = end; ed._growEnd = end; // (stopGrow ends it early: Back, or another motion, while it grows)
   }

@@ -1541,6 +1541,33 @@ const CHECKS = [
     },
   },
   {
+    name: "menu-is-put-away-once-the-growing-screen-covers-it",
+    report: "Nov 29 (Max's phone, recorded): a card tapped within ~0.6 s of a Back showed the whole main menu for one frame near the end of its growth",
+    // The phone's frame came from the WebView drawing the screen without its clip's new mask (not ready yet),
+    // which a headless browser never does. What is checked is the cure: late in the growth the menu under the
+    // screen is no longer drawn, so nothing can show through; early on it still shows around the card.
+    async run() {
+      const { p, ctx } = await open("app/index.html", { viewport: { width: 412, height: 915 }, touch: true });
+      for (const c of [{ g: "g_browse", back: false }, { g: "g_feed", back: true }]) {
+        if (!(await p.evaluate(() => pickerOpen))) { await p.evaluate(() => setPicker(true)); await sleep(800); }
+        if (c.back) { await p.evaluate(() => { quickSection("misc"); setPicker(false); }); await sleep(900); }
+        const xy = await p.evaluate(g => { const r = document.querySelector(`#pickGrid [data-group="${g}"]`).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }, c.g);
+        await p.evaluate(() => { const ed = document.querySelector(".editor"), pk = $("picker"), out = window.__pa = [], t0 = performance.now();
+          const f = () => { if (performance.now() - t0 > 1500) return; const a = ed._grow, ps = getComputedStyle(pk);
+            out.push({ grow: document.documentElement.classList.contains("cardgrow"), t: a && a.playState === "running" ? a.currentTime : null, shown: ps.visibility !== "hidden" && +ps.opacity > .02 }); requestAnimationFrame(f); };
+          requestAnimationFrame(f); });
+        if (c.back) { await p.evaluate(() => { morpheBackStart(2, 0); morpheBack(); }); await sleep(150); }
+        await p.touchscreen.tap(xy[0], xy[1]); await sleep(1500);
+        const fr = (await p.evaluate(() => window.__pa)).filter(x => x.grow && x.t != null);
+        ok(fr.length > 3, `${c.g}${c.back ? " after a Back" : ""}: the screen did not grow out of its card`);
+        const early = fr.filter(x => x.t < 100), late = fr.filter(x => x.t > .75 * 380);
+        ok(early.length && early.every(x => x.shown), `${c.g}${c.back ? " after a Back" : ""}: the menu was not shown around the card as the growth began`);
+        ok(late.length && late.every(x => !x.shown), `${c.g}${c.back ? " after a Back" : ""}: the menu was still drawn under the screen late in its growth (it shows through when the phone draws a frame without the screen)`);
+      }
+      await ctx.close();
+    },
+  },
+  {
     name: "glass-backdrop-stays-behind-the-preview",
     report: "Nov 26: opening SponsorBlock showed a hard-edged green block behind the tabs, gone after Behaviour and back",
     async run() {

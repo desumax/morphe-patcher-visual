@@ -56,3 +56,6 @@ html.inapp.peekback .editor { z-index: 25; overflow: hidden; background: var(--m
 html.inapp.cardgrow .editor { z-index: 45; overflow: hidden; background: var(--m-bg); will-change: transform; }
 html.inapp.cardgrow #picker { opacity: 1; transition: none; visibility: visible; }
 html.inapp.cardgrow #picker .pick { opacity: 1; transform: none; transition: none; }
+/* the growing screen covers the menu (GROWN_AT): the menu is put away, so a frame the WebView draws without the
+   screen (its clip's mask not ready yet, Max's phone Nov 29) shows nothing behind it instead of the whole menu */
+html.inapp.cardgrow.grown #picker { visibility: hidden; }
