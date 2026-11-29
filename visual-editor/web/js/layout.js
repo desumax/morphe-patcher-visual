@@ -143,7 +143,8 @@ const LENS_ROLES = [
   { sel: "html:not(.inapp) #picker", L: "menu", tier: 1 },
   { sel: ".tab7:not([aria-selected=\"true\"])", L: "ctl", tier: 1 },
   { sel: ".tab7[aria-selected=\"true\"]", L: "thumb", tier: 1 },
-  { sel: ".seg3.th > .seg3-th, .lt7 > i, .ctl .opt[aria-pressed=\"true\"]", L: "thumb", tier: 2, cap: true },
+  { sel: ".seg3.th > .seg3-th, .ctl .opt[aria-pressed=\"true\"]", L: "thumb", tier: 2, cap: true },
+  // (toggles, wheels and every gliding choice bend only while they move: the motion lens, lensCopyOf/lensInstance)
 ];
 const LENS_CAP = 6;
 const lensOK = (() => { try { return CSS.supports("backdrop-filter", "url(#x)") || CSS.supports("-webkit-backdrop-filter", "url(#x)"); } catch { return false; } })();
@@ -182,16 +183,88 @@ function lensFilter(w, h, r, L) {
   defs.firstChild.insertAdjacentHTML("beforeend", `<filter id="${id}" x="0" y="0" width="${w}" height="${h}" filterUnits="userSpaceOnUse" primitiveUnits="userSpaceOnUse" color-interpolation-filters="sRGB">${body}</filter>`);
   lensMaps.set(key, id);
   if (lensMaps.size > LENS_KEEP) {
-    const worn = new Set([...lensOn].map(e => (/#(lens\d+)/.exec(e.style.backdropFilter) || [])[1]));
+    const worn = new Set([...lensOn].map(e => (/#(lens\d+)/.exec(e.style.backdropFilter || e.style.getPropertyValue("--lens7")) || [])[1]));
     for (const [k, v] of lensMaps) { if (lensMaps.size <= LENS_KEEP) break; if (v === id || worn.has(v)) continue; lensMaps.delete(k); document.getElementById(v)?.remove(); }
   }
   return id;
 }
+// ---- Motion lens (Max, Nov 29 PM: the toggles' edges looked jagged and the words doubled, tabs never bent, and
+// a resting wheel number was hard to read). What we learned (kube.io, Aave "Building Glass for the Web", Skia's
+// SkDisplacementMapImageFilter): Skia samples the displacement map nearest-neighbour, so a map drawn at CSS
+// pixels and stretched to a 3x screen shows every map pixel as a stair step. So:
+//  - the map is drawn at device pixels (lensMap: devicePixelRatio, capped at 3) with a smooth rim falloff and
+//    a light blur, and placed at CSS size by feImage, so no map pixel is ever larger than a screen pixel;
+//  - one text-only copy of the whole control (lensCopyOf) is bent and the control's own text is hidden under
+//    it while it bends, so a word is never drawn twice (the old copy sat over the real words);
+//  - the bend follows the speed: the filter's scale rises with the motion and falls to 0 as it settles, so
+//    nothing is bent at rest and the copy goes away (the control's own text, identical, takes over).
+const LENS_DPR = () => Math.min(3, Math.max(1, Math.round((window.devicePixelRatio || 1) * 2) / 2));
+const lensMapCache = new Map();
+function lensMap(w, h, r, L) {
+  const D = LENS_DPR(); w = Math.max(2, Math.round(w)); h = Math.max(2, Math.round(h)); r = Math.min(r, w / 2, h / 2);
+  const key = [w, h, Math.round(r), L.band, L.amount, D].join(); if (lensMapCache.has(key)) return lensMapCache.get(key);
+  const W = Math.round(w * D), H = Math.round(h * D), cv = document.createElement("canvas"); cv.width = W; cv.height = H;
+  const cx = cv.getContext("2d"), im = cx.createImageData(W, H), P = im.data;
+  const hw = w / 2, hh = h / 2, gr = Math.min(r * 1.5, hw, hh), B = L.band, A = L.amount, S = 2 * (A + 1);
+  for (let Y = 0; Y < H; Y++) for (let X = 0; X < W; X++) {
+    const i = (Y * W + X) * 4; P[i] = P[i + 1] = P[i + 2] = 128; P[i + 3] = 255;
+    const px = (X + .5) / D - hw, py = (Y + .5) / D - hh, dep = -lensSd(px, py, hw, hh, r); if (dep >= B || dep <= -1) continue;
+    // a soft swell, not a step: 0 deep inside, strongest a little in from the rim, back to 0 at the rim itself, so
+    // the bent words meet the unbent ones without a seam (a map that was strongest at the rim cut a hard, ragged edge)
+    const u = 1 - Math.max(0, dep) / B, bell = Math.sin(Math.PI * Math.min(1, u * 1.08)) ** 2, d = bell * A, e = .5;
+    const gx = lensSd(px + e, py, hw, hh, gr) - lensSd(px - e, py, hw, hh, gr), gy = lensSd(px, py + e, hw, hh, gr) - lensSd(px, py - e, hw, hh, gr), l = Math.hypot(gx, gy) || 1;
+    P[i] = Math.round((.5 - gx / l * d / S) * 255); P[i + 1] = Math.round((.5 - gy / l * d / S) * 255);
+  }
+  cx.putImageData(im, 0, 0);
+  const out = document.createElement("canvas"); out.width = W; out.height = H; const ox = out.getContext("2d");
+  ox.fillStyle = "rgb(128,128,128)"; ox.fillRect(0, 0, W, H); ox.filter = `blur(${(D * .6).toFixed(1)}px)`; ox.drawImage(cv, 0, 0);
+  const m = { href: out.toDataURL(), S, w, h, W }; lensMapCache.set(key, m); if (lensMapCache.size > 16) lensMapCache.delete(lensMapCache.keys().next().value);
+  return m;
+}
+// one filter for one bending element: neutral everywhere (feFlood), the lens map where the glass is (feImage, moved
+// by place()), the bend scaled by set(); remove() takes it away
+let lensInstN = 0;
+function lensInstance(el, map) {
+  let defs = $("lensDefs"); if (!defs) { document.body.insertAdjacentHTML("beforeend", '<svg id="lensDefs" width="0" height="0" style="position:absolute;width:0;height:0" aria-hidden="true" focusable="false"><defs></defs></svg>'); defs = $("lensDefs"); }
+  const id = "lensm" + (lensInstN++), W = el.offsetWidth + 40, H = el.offsetHeight + 40;
+  defs.firstChild.insertAdjacentHTML("beforeend", `<filter id="${id}" x="-20" y="-20" width="${W}" height="${H}" filterUnits="userSpaceOnUse" primitiveUnits="userSpaceOnUse" color-interpolation-filters="sRGB"><feFlood flood-color="rgb(128,128,128)" result="n"/><feImage href="${map.href}" x="0" y="0" width="${map.w}" height="${map.h}" preserveAspectRatio="none" result="i"/><feComposite in="i" in2="n" operator="over" result="m"/><feDisplacementMap in="SourceGraphic" in2="m" scale="0" xChannelSelector="R" yChannelSelector="G"/></filter>`);
+  const f = document.getElementById(id), img = f.querySelector("feImage"), disp = f.querySelector("feDisplacementMap");
+  el.style.filter = `url(#${id})`;
+  return { id, S: map.S, place(x, y) { img.setAttribute("x", x.toFixed(2)); img.setAttribute("y", y.toFixed(2)); }, set(k) { disp.setAttribute("scale", (map.S * Math.max(0, k)).toFixed(2)); }, remove() { el.style.filter = ""; f.remove(); } };
+}
+// lenses that bend only in motion run from Light glass up (a phone that quietly dropped a level keeps them)
+const LENS_MOTION = { band: 8, amount: 3 }; // the motion lens: a band of 8 px at the glass edge, words moved by at most 3 px
+const motionLensOK = () => theme === "glass" && +($("phone").dataset.gt || 0) >= 1;
+// A text-only copy of a control laid exactly over it (its sibling, same classes, so every rule still matches), with
+// every fill, border and shadow cleared: only words and icons. The control's own words are hidden (.lensing) while
+// the copy bends them.
+function lensCopyOf(box) {
+  const c = box.cloneNode(true); c.removeAttribute("id"); c.querySelectorAll("[id]").forEach(e => e.removeAttribute("id"));
+  c.querySelectorAll("glide-layer, .glayer").forEach(e => e.remove());
+  c.classList.add("lenscopy"); c.classList.remove("gliding", "glanding"); c.setAttribute("aria-hidden", "true"); c.inert = true;
+  box.after(c);
+  const k = box.getBoundingClientRect().width / (box.offsetWidth || 1) || 1, b = box.getBoundingClientRect(), r = c.getBoundingClientRect();
+  c.style.left = (c.offsetLeft + (b.left - r.left) / k) + "px"; c.style.top = (c.offsetTop + (b.top - r.top) / k) + "px";
+  c.style.width = box.offsetWidth + "px"; c.style.height = box.offsetHeight + "px";
+  c.scrollLeft = box.scrollLeft; c.scrollTop = box.scrollTop; // a scrolled tab row: the copy shows the same part
+  // the words' colours keep easing in the control (a tab's label turning dark as the white arrives); the copy takes
+  // them from there every frame (lensTint), so it never shows a colour the control doesn't
+  const own = el => [...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim());
+  const src = [...box.querySelectorAll("*")].filter(e => !e.closest("glide-layer")), dst = [...c.querySelectorAll("*")];
+  c._tint = src.length === dst.length ? src.map((e, i) => [e, dst[i]]).filter(([e]) => own(e)) : [];
+  if (own(box)) c._tint.push([box, c]);
+  return c;
+}
+function lensTint(c) {
+  for (const [e, d] of c._tint || []) { const col = getComputedStyle(e).color; if (d.style.color !== col) d.style.color = col; }
+  // a tapped tab scrolls its row into view while the fill glides: the copy follows the row every frame
+  const box = c.previousElementSibling; if (box && (c.scrollLeft !== box.scrollLeft || c.scrollTop !== box.scrollTop)) { c.scrollLeft = box.scrollLeft; c.scrollTop = box.scrollTop; }
+}
 let lensOn = new Set(), lensRaf = 0;
-function lensClear(e) { e.style.backdropFilter = ""; e.style.webkitBackdropFilter = ""; }
+function lensClear(e) { e.style.backdropFilter = ""; e.style.webkitBackdropFilter = ""; e.style.removeProperty("--lens7"); }
 function liquidSync(t, menuToo) {
   lensRaf = 0;
-  const ph = $("phone"), tier = theme === "glass" && lensOK ? +(ph.dataset.gt || 0) : 0;
+  const ph = $("phone"), tier = theme === "glass" ? +(ph.dataset.gt || 0) : 0;
   if (!tier) { lensOn.forEach(lensClear); lensOn = new Set(); return; }
   const vh = innerHeight, vw = innerWidth, want = [], seen = new Set(), keep = new Set();
   // the top bar slid away while scrolling keeps its glass: taking it off and baking it again on every hide
@@ -212,7 +285,7 @@ function liquidSync(t, menuToo) {
   const scr = $("scroller"), sc = scr.getBoundingClientRect(), stk = $("stick"), lt = Math.max(sc.top, stk && stk.offsetHeight ? stk.getBoundingClientRect().bottom : sc.top), lb = sc.bottom;
   // reads first, then writes (one layout)
   for (let i = LENS_ROLES.length - 1; i >= 0; i--) { // later roles win
-    const R = LENS_ROLES[i]; if (tier < R.tier) continue;
+    const R = LENS_ROLES[i]; if (tier < R.tier || !lensOK) continue; // backdrop lenses only where they draw
     let n = 0;
     ph.querySelectorAll(R.sel).forEach(e => {
       if (seen.has(e) || (R.cap && n >= LENS_CAP)) return; seen.add(e);
@@ -222,12 +295,13 @@ function liquidSync(t, menuToo) {
       if (R.cap && scr.contains(e) && (b.bottom <= lt || b.top >= lb)) return;
       if (e.checkVisibility && !e.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true, opacityProperty: true, visibilityProperty: true })) return; // a closed menu or dialog
       n++;
-      let r = lensR.get(e); if (r === undefined) { r = parseFloat(getComputedStyle(e).borderTopLeftRadius) || 0; lensR.set(e, r); }
-      want.push([e, e.offsetWidth || b.width, e.offsetHeight || b.height, r, LENS[R.L + (tier === 2 && LENS[R.L + "Full"] ? "Full" : "")]]);
+      const m = R.of ? e.querySelector(R.of) : e; if (!m) return;
+      let r = lensR.get(m); if (r === undefined) { r = parseFloat(getComputedStyle(m).borderTopLeftRadius) || 0; lensR.set(m, r); }
+      want.push([e, m.offsetWidth || b.width, m.offsetHeight || b.height, r, LENS[R.L + (tier === 2 && LENS[R.L + "Full"] ? "Full" : "")], R.prop]);
     });
   }
   const next = new Set(keep);
-  want.forEach(([e, w, h, r, L]) => { const v = `url(#${lensFilter(w, h, r, L)})`; if (e.style.backdropFilter !== v) { e.style.backdropFilter = v; e.style.webkitBackdropFilter = v; } next.add(e); });
+  want.forEach(([e, w, h, r, L, prop]) => { const v = `url(#${lensFilter(w, h, r, L)})`; if (prop) { if (e.style.getPropertyValue(prop) !== v) e.style.setProperty(prop, v); } else if (e.style.backdropFilter !== v) { e.style.backdropFilter = v; e.style.webkitBackdropFilter = v; } next.add(e); });
   lensOn.forEach(e => { if (!next.has(e)) lensClear(e); }); lensOn = next;
 }
 function liquidSoon() { if (!lensRaf && theme === "glass") lensRaf = requestAnimationFrame(() => requestAnimationFrame(liquidSync)); }

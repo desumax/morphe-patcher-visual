@@ -376,10 +376,12 @@ function classicParentsOk(k) {
   return okRest && okAny;
 }
 // Morphe leaves a few titles blank because the row is a drawing of its own
-const TITLE_FALLBACK = { morphe_swipe_zone_preview: "Press for Swipe zone preview" };
+const TITLE_FALLBACK = { morphe_swipe_zone_preview: "Press for Swipe zone preview", morphe_hide_aislist_attribution: "About AiSList" };
+// Morphe draws a few notes without a title (the AI channel and keyword filters' "about" texts); the row takes
+// "About" and its sub-screen's name, not its raw key ("hide aislist about": Max, Nov 29)
 const title = k => {
   const p = PREF[k]; if (!p) return k;
-  const t = (p.title && p.title.trim()) || TITLE_FALLBACK[k] || k.replace(/^morphe_/, "").replace(/_/g, " ");
+  const t = (p.title && p.title.trim()) || TITLE_FALLBACK[k] || (p.widget === "NonInteractivePreference" && !p.type ? "About " + (p.subScreenTitle || "this screen") : k.replace(/^morphe_/, "").replace(/_/g, " "));
   return unitOf(k) && !/\(seconds\)$/i.test(t) ? `${t} (seconds)` : t;
 };
 // a setting whose choices are all "N seconds" (read from the app's own entries, so a new one is caught

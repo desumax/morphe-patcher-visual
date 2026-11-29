@@ -276,7 +276,9 @@ const DEMOS = {
 const argb = (v, fallback) => { const m = /^#([0-9a-f]{2})?([0-9a-f]{6})$/i.exec(String(v || "")); if (!m) return fallback; const a = m[1] ? parseInt(m[1], 16) / 255 : 1; const n = parseInt(m[2], 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a.toFixed(2)})`; };
 function swipeZones(ms = 900, labels = false) {
   const st = $("stage").firstElementChild; if (!st) return;
-  st.querySelectorAll(".zones").forEach(z => z.remove());
+  // a timed preview (ms) fades in and out completely (Max, Nov 29: the loop flashed on and off, and the
+  // fade out was cut short by the next play); a zone still fading out finishes its fade under the new one
+  st.querySelectorAll(".zones").forEach(z => { if (!ms) { z.remove(); return; } zoneOut(z); });
   const zw = slid("morphe_swipe_zone_width");
   const th = slid("morphe_swipe_speed_zone_height");
   const act = side => V("morphe_swipe_" + side + "_zone");
@@ -284,16 +286,32 @@ function swipeZones(ms = 900, labels = false) {
   const top = act("top") && act("top") !== "OFF";
   const lab = side => labels ? `<b>${side[0].toUpperCase() + side.slice(1)}<small>${esc(name(side))}</small></b>` : "";
   const z = document.createElement("div"); z.className = "zones" + (labels ? " lab" : "");
-  z.innerHTML = `<i class="${act("left") === "OFF" ? "zoff" : ""}" style="left:0;width:${zw}%">${lab("left")}</i><i class="${act("right") === "OFF" ? "zoff" : ""}" style="right:0;width:${zw}%">${lab("right")}</i>${top || labels ? `<i class="${top ? "" : "zoff"}" style="left:${zw}%;right:${zw}%;top:0;bottom:auto;height:${th}%">${lab("top")}</i>` : ""}`;
+  z.innerHTML = `<i class="${act("left") === "OFF" ? "zoff" : ""}" style="left:0;width:${zw}%">${lab("left")}</i><i class="${act("right") === "OFF" ? "zoff" : ""}" style="right:0;width:${zw}%">${lab("right")}</i>${top || labels ? `<i class="${top ? "" : "zoff"}" style="left:0;right:0;top:0;bottom:auto;height:${th}%">${lab("top")}</i>` : ""}`;
+  if (ms) z.classList.add("out"); // starts clear, then fades in
   st.appendChild(z);
+  if (ms) { void z.offsetWidth; z.classList.remove("out"); }
   // a live change (dragging a zone slider) slides the zones from their last size instead of snapping
   const prev = swipeZones.last; swipeZones.last = { zw, th };
   if (!ms && prev && (prev.zw !== zw || prev.th !== th)) {
     const [l, r, t] = z.querySelectorAll(":scope > i");
-    const set = (w, h) => { if (l) l.style.width = w + "%"; if (r) r.style.width = w + "%"; if (t) { t.style.left = t.style.right = w + "%"; t.style.height = h + "%"; } };
+    const set = (w, h) => { if (l) l.style.width = w + "%"; if (r) r.style.width = w + "%"; if (t) t.style.height = h + "%"; }; // the top zone spans the full width (SwipeZonesController.getTop)
     set(prev.zw, prev.th); void z.offsetWidth; z.classList.add("slide"); set(zw, th);
   }
-  if (ms) { dT(() => z.classList.add("out"), ms); dT(() => z.remove(), ms + 400); }
+  if (ms) dT(() => zoneOut(z), ms);
+}
+const ZONE_FADE_MS = 600; // the same as .zones' opacity transition in preview.css
+// fades a zone layer out and takes it away once the fade is over; a plain timer, not the demo clock, so
+// a demo starting again never cancels the removal and leaves a half faded layer behind
+function zoneOut(z) { if (z._out) return; z._out = true; z.classList.add("out"); setTimeout(() => z.remove(), ZONE_FADE_MS + 50); }
+// The zone preview's flash (Max, Nov 29 17:11: faster, and dimming, never fading out completely): the zones
+// stay on the player and brighten twice a loop, ZONE_PULSE ms each, dimming to .zones.dim between
+const ZONE_PULSE = 380;
+function zonePulse() {
+  const st = $("stage").firstElementChild; if (!st) return;
+  let z = st.querySelector(".zones.pulse");
+  if (!z) { swipeZones(0, true); z = st.querySelector(".zones"); if (!z) return; z.classList.add("pulse", "dim"); void z.offsetWidth; }
+  const on = () => z.classList.remove("dim"), off = () => z.classList.add("dim");
+  on(); dT(off, ZONE_PULSE); dT(on, ZONE_PULSE * 2); dT(off, ZONE_PULSE * 3);
 }
 // still: the overlay stays up, half full and without a finger, so a slider for its look (opacity,
 // text size) can be dragged while watching it change
@@ -313,7 +331,8 @@ function swipeDemo(side, action, prefix = "", still = false, hold = 100) {
   else {
     const ic = action === "VOLUME" ? "vol" : action === "BRIGHTNESS" ? "bright" : "speed";
     const style = state.morphe_swipe_overlay_style || "HORIZONTAL";
-    const circ = style.startsWith("CIRCULAR"), vert = style.startsWith("VERTICAL"), min = style.includes("MINIMAL");
+    // SwipeControlsOverlayLayout: speed always shows on the horizontal bar (or the ring), never a vertical one
+    const circ = style.startsWith("CIRCULAR"), vert = style.startsWith("VERTICAL") && action !== "SPEED", min = style.includes("MINIMAL");
     const bgA = slid("morphe_swipe_overlay_background_opacity") / 100;
     const col = argb(V(action === "VOLUME" ? "morphe_swipe_overlay_progress_volume_color" : action === "BRIGHTNESS" ? "morphe_swipe_overlay_progress_brightness_color" : "morphe_swipe_overlay_progress_speed_color"), "#fff");
     const ts = slid("morphe_swipe_text_overlay_size") * .8;
@@ -326,8 +345,10 @@ function swipeDemo(side, action, prefix = "", still = false, hold = 100) {
     else if (vert) inner = `<div style="display:grid;justify-items:center;gap:6px;background:rgba(0,0,0,${bgA});padding:8px;border-radius:14px">${I(ic)}<div style="width:6px;height:80px;background:rgba(255,255,255,.25);border-radius:3px;position:relative"><div style="position:absolute;bottom:0;left:0;right:0;height:var(--p,0%);background:${col};border-radius:3px"></div></div>${txt}</div>`;
     else inner = `<div style="display:flex;align-items:center;gap:8px;background:rgba(0,0,0,${bgA});padding:8px 12px;border-radius:18px">${I(ic)}<div style="width:110px;height:5px;background:rgba(255,255,255,.25);border-radius:3px;position:relative"><div style="position:absolute;left:0;top:0;bottom:0;width:var(--p,0%);background:${col};border-radius:3px"></div></div>${txt}</div>`;
     hud.innerHTML = inner; hud.style.display = "block";
-    if (style === "HORIZONTAL_MINIMAL_TOP") { hud.style.left = "50%"; hud.style.right = "auto"; hud.style.top = "12px"; hud.style.transform = "translateX(-50%)"; }
-    else if (vert) { hud.style.left = side === "left" ? "auto" : "14px"; hud.style.right = side === "left" ? "14px" : "auto"; hud.style.top = "50%"; hud.style.transform = "translateY(-50%)"; }
+    // where Morphe lays each bar out: the vertical one by what it shows (brightness at the right edge, volume at the
+    // left), the horizontal one 20 dp from the top unless the style is "minimal - center", the ring in the middle
+    if (vert) { const r = action === "BRIGHTNESS"; hud.style.left = r ? "auto" : "14px"; hud.style.right = r ? "14px" : "auto"; hud.style.top = "50%"; hud.style.transform = "translateY(-50%)"; }
+    else if (!circ && style !== "HORIZONTAL_MINIMAL_CENTER") { hud.style.left = "50%"; hud.style.right = "auto"; hud.style.top = "12px"; hud.style.transform = "translateX(-50%)"; }
     else { hud.style.left = "50%"; hud.style.right = "auto"; hud.style.top = "50%"; hud.style.transform = "translate(-50%,-50%)"; }
     // the bar follows the finger frame by frame: it reads where the finger actually is on its way,
     // so the fill and the number move exactly with it instead of stepping on a timer of their own
@@ -386,6 +407,10 @@ function stillHud() {
 const LIVE_HUD = {
   morphe_swipe_overlay_background_opacity: stillHud, morphe_swipe_text_overlay_size: stillHud,
   morphe_swipe_zone_width: () => swipeZones(0, true), morphe_swipe_speed_zone_height: () => swipeZones(0, true),
+  // a progress colour while it is picked: the overlay stays up, half full, in that colour (colorLive, press.js)
+  morphe_swipe_overlay_progress_volume_color: () => swipeDemo("right", "VOLUME", "", true),
+  morphe_swipe_overlay_progress_brightness_color: () => swipeDemo("left", "BRIGHTNESS", "", true),
+  morphe_swipe_overlay_progress_speed_color: () => swipeDemo("right", "SPEED", "", true),
 };
 function startDemo(k) {
   stopDemo();
@@ -530,8 +555,9 @@ function sbPanel(k, on) {
     st.querySelectorAll(".sbedit").forEach(n => n.remove());
     ed = document.createElement("div"); ed.className = "sbedit"; ed.dataset.for = btnKey;
     const ic = n => I(n, "ico", 'style="width:14px;height:14px"');
+    // voting (SponsorBlockUtils): the button lists the video's segments first; the vote options come for the one picked
     ed.innerHTML = vote
-      ? `<span class="chip">${ic("like")} Upvote</span><span class="chip">${ic("dislike")} Downvote</span><span class="chip">Change category</span>`
+      ? `<span class="chip">Sponsor 0:30 to 1:10</span><span class="chip">Intro 0:00 to 0:12</span>`
       : `<span class="chip" data-s="minus">${ic("prev")} −${step} ms</span><span class="chip" data-s="start">Start <b class="sbt">1:30.000</b></span><span class="chip" data-s="end">End …</span><span class="chip" data-s="plus">+${step} ms ${ic("next")}</span><span class="chip" data-s="pub">${ic("arrow")} Publish</span>`;
     ed.style.visibility = "hidden"; st.appendChild(ed);
     const btn = st.querySelector(`[data-k="${btnKey}"] .pbtn`), f = finger();
@@ -541,7 +567,12 @@ function sbPanel(k, on) {
   }
   const chips = [...ed.querySelectorAll(".chip")], n = demoStep;
   const lit = i => chips.forEach((c, j) => { c.style.transition = "background .2s, color .2s"; c.style.background = j === i ? "#3ea6ff" : ""; c.style.color = j === i ? "#000" : ""; });
-  if (vote) { lit(n % 3); label(["Upvote a segment", "Downvote a segment", "Give it another category"][n % 3], false, 1300); return; }
+  if (vote) {
+    const ic = n => I(n, "ico", 'style="width:14px;height:14px"');
+    ed.innerHTML = n % 2 ? `<span class="chip">${ic("like")} Upvote</span><span class="chip">${ic("dislike")} Downvote</span><span class="chip">Change category</span>` : `<span class="chip">Sponsor 0:30 to 1:10</span><span class="chip">Intro 0:00 to 0:12</span>`;
+    const cs = [...ed.querySelectorAll(".chip")]; cs.forEach((c, j) => { c.style.background = j === 0 ? "#3ea6ff" : ""; c.style.color = j === 0 ? "#000" : ""; });
+    return;
+  }
   if (k === "morphe_sb_create_new_segment_step") {
     const plus = n % 2 === 0, t = ed.querySelector(".sbt"), ms = 30000 + (plus ? step : -step);
     lit(plus ? 3 : 0); if (t) t.textContent = `1:${String(Math.floor(ms / 1000)).padStart(2, "0")}.${String(ms % 1000).padStart(3, "0")}`;
@@ -931,7 +962,9 @@ scen("shorts", "shorts_player_type", (box, v) => {
 });
 
 Object.assign(DEMOS, {
-  morphe_swipe_zone_preview() { swipeZones(1400, true); label("Swipe zones: left, right and top, with their gesture", false, 1400); },
+  // every other loop, so the zones fade in, stay, fade out completely and the player shows clear before the
+  // next play (Max, Nov 29: back to back plays cross-faded and read as flashing)
+  morphe_swipe_zone_preview() { zonePulse(); label("Swipe zones: left, right and top, with their gesture", false, 1400); },
   morphe_swipe_speed_zone_height() { swipeZones(1400, true); label(`Top zone: ${V("morphe_swipe_speed_zone_height")}% of the player height`, false, 1400); },
 
 });

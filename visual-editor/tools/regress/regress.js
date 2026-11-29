@@ -1541,6 +1541,33 @@ const CHECKS = [
     },
   },
   {
+    name: "menu-is-put-away-once-the-growing-screen-covers-it",
+    report: "Nov 29 (Max's phone, recorded): a card tapped within ~0.6 s of a Back showed the whole main menu for one frame near the end of its growth",
+    // The phone's frame came from the WebView drawing the screen without its clip's new mask (not ready yet),
+    // which a headless browser never does. What is checked is the cure: late in the growth the menu under the
+    // screen is no longer drawn, so nothing can show through; early on it still shows around the card.
+    async run() {
+      const { p, ctx } = await open("app/index.html", { viewport: { width: 412, height: 915 }, touch: true });
+      for (const c of [{ g: "g_browse", back: false }, { g: "g_feed", back: true }]) {
+        if (!(await p.evaluate(() => pickerOpen))) { await p.evaluate(() => setPicker(true)); await sleep(800); }
+        if (c.back) { await p.evaluate(() => { quickSection("misc"); setPicker(false); }); await sleep(900); }
+        const xy = await p.evaluate(g => { const r = document.querySelector(`#pickGrid [data-group="${g}"]`).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }, c.g);
+        await p.evaluate(() => { const ed = document.querySelector(".editor"), pk = $("picker"), out = window.__pa = [], t0 = performance.now();
+          const f = () => { if (performance.now() - t0 > 1500) return; const a = ed._grow, ps = getComputedStyle(pk);
+            out.push({ grow: document.documentElement.classList.contains("cardgrow"), t: a && a.playState === "running" ? a.currentTime : null, shown: ps.visibility !== "hidden" && +ps.opacity > .02 }); requestAnimationFrame(f); };
+          requestAnimationFrame(f); });
+        if (c.back) { await p.evaluate(() => { morpheBackStart(2, 0); morpheBack(); }); await sleep(150); }
+        await p.touchscreen.tap(xy[0], xy[1]); await sleep(1500);
+        const fr = (await p.evaluate(() => window.__pa)).filter(x => x.grow && x.t != null);
+        ok(fr.length > 3, `${c.g}${c.back ? " after a Back" : ""}: the screen did not grow out of its card`);
+        const early = fr.filter(x => x.t < 100), late = fr.filter(x => x.t > .75 * 380);
+        ok(early.length && early.every(x => x.shown), `${c.g}${c.back ? " after a Back" : ""}: the menu was not shown around the card as the growth began`);
+        ok(late.length && late.every(x => !x.shown), `${c.g}${c.back ? " after a Back" : ""}: the menu was still drawn under the screen late in its growth (it shows through when the phone draws a frame without the screen)`);
+      }
+      await ctx.close();
+    },
+  },
+  {
     name: "glass-backdrop-stays-behind-the-preview",
     report: "Nov 26: opening SponsorBlock showed a hard-edged green block behind the tabs, gone after Behaviour and back",
     async run() {
@@ -2423,11 +2450,12 @@ const CHECKS = [
           const out = window.__lens = { fr: [], tap: -1 }, t0 = performance.now(), root = document.documentElement;
           const f = () => { if (window.__lens !== out || performance.now() - t0 > 2200) return;
             const segs = [...document.querySelectorAll("#picker .seg3")];
-            out.fr.push({ scr: [...document.querySelectorAll("#scroller .lt7 > i, #scroller .ctl .opt")].map(e => e.style.backdropFilter ? 1 : 0).join(""), lens: segs.map(s => s.querySelector(".seg3-th").style.backdropFilter).join(" | "), th: segs.every(s => s.classList.contains("th")), peek: root.classList.contains("peekback"), grow: root.classList.contains("cardgrow") }); requestAnimationFrame(f); };
+            out.fr.push({ scr: [...document.querySelectorAll("#scroller .lt7, #scroller .ctl .opt")].map(e => e.style.backdropFilter || e.style.getPropertyValue("--lens7") ? 1 : 0).join(""), lens: segs.map(s => s.querySelector(".seg3-th").style.backdropFilter).join(" | "), th: segs.every(s => s.classList.contains("th")), peek: root.classList.contains("peekback"), grow: root.classList.contains("cardgrow") }); requestAnimationFrame(f); };
           requestAnimationFrame(f);
         });
-        const worn = await p.evaluate(() => [...document.querySelectorAll("#scroller .lt7 > i, #scroller .ctl .opt")].map(e => e.style.backdropFilter ? 1 : 0).join(""));
-        ok(wait < 1000 || (worn.match(/1/g) || []).length >= 5, `swipe from the ${edge ? "right" : "left"}, card opened ${wait} ms before: the screen under the swipe has only ${(worn.match(/1/g) || []).length} glass thumbs (${worn}), too few to meet the limit together with the menu's`);
+        const worn = await p.evaluate(() => [...document.querySelectorAll("#scroller .lt7, #scroller .ctl .opt")].map(e => e.style.backdropFilter || e.style.getPropertyValue("--lens7") ? 1 : 0).join(""));
+        // toggles bend only while they move since Nov 29 (17:11): at rest only option pills wear a lens, so 3 of them
+        ok(wait < 1000 || (worn.match(/1/g) || []).length >= 3, `swipe from the ${edge ? "right" : "left"}, card opened ${wait} ms before: the screen under the swipe has only ${(worn.match(/1/g) || []).length} glass thumbs (${worn}), too few to meet the limit together with the menu's`);
         await p.evaluate(e => morpheBackStart(e, e ? innerWidth : 0), edge); for (let i = 1; i <= 8; i++) { await p.evaluate(([e, i]) => morpheBackProgress(i / 12, e ? innerWidth - i * 30 : i * 30), [edge, i]); await sleep(30); }
         await p.evaluate(() => morpheBack()); await sleep(50);
         await p.evaluate(() => { window.__lens.tap = window.__lens.fr.length; });
@@ -2445,6 +2473,468 @@ const CHECKS = [
         ok(turn < 0, `${tag}: the toggles' glass changed in frame ${turn + 1} of the growth ("${last.lens}" to "${turn >= 0 ? grow[turn].lens : ""}")`);
         await p.evaluate(() => { setPicker(true); }); await sleep(900);
       }
+      await ctx.close();
+    },
+  },
+  {
+    name: "colour-settings-picked-in-the-editor-with-the-preview-live",
+    report: "Nov 29: Translated text color opened the phone's plain white colour box, and the preview vanished so the colour could not be followed",
+    async run() {
+      const bad = [];
+      for (const page of ["index.html", "appview.html"]) {
+        const { p, f, ctx, errors } = await open(page, { touch: true });
+        const keys = await f.evaluate(() => Object.keys(PREF).filter(k => PREF[k].type === "string" && /color/.test(k) && /^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(String(PREF[k].default))));
+        ok(keys.length >= 11, `setup: only ${keys.length} colour settings found`);
+        // Morphe offers a theme's custom colour only while that theme is on Custom (ThemeColorCustomAvailability)
+        if (page === "index.html" && await f.evaluate(() => V("morphe_theme_color_dark") !== "CUSTOM" && parentsOk("morphe_theme_color_dark_custom"))) bad.push("Dark theme custom colour can be picked while the theme is not on Custom (it changes nothing there)");
+        for (const k of page === "index.html" ? keys : ["morphe_live_chat_translate_color", "morphe_custom_snackbar_stroke_color"]) {
+          // its parents on (and the theme on its custom colour), so the row can be used
+          await f.evaluate(k => {
+            setPicker(false);
+            const on = x => { for (const q of PREF[x].parents || []) { on(q.key); setPref(q.key, q.mode !== "not"); } };
+            on(k);
+            // an availability rule (S("x") === "Y"): its first choice
+            const m = /S\("(\w+)"\) === "(\w+)"/.exec(PREF[k].availability || "");
+            if (!parentsOk(k) && m) setPref(m[1], m[2]);
+            commit(); goToSetting(k);
+          }, k);
+          await sleep(1200);
+          const tag = `${page.replace(".html", "")}: ${k.replace("morphe_", "")}`;
+          const pill = await f.evaluate(k => { const r = document.querySelector(`[data-row="${k}"]`); if (!r) return { none: "no row" }; const b = r.querySelector("[data-color]"); if (!b) return { none: r.querySelector("input[type=color]") ? "the phone's own colour box (input type=color)" : "no colour control" }; if (b.disabled) return { none: "its control is disabled" };
+            // the row just under the preview (which stays on top of the list as it scrolls)
+            const sc = $("scroller"), S = $("stick").getBoundingClientRect(), R = b.getBoundingClientRect(); sc.scrollTop += R.top - (S.bottom + 60); return {}; }, k);
+          if (pill.none) { bad.push(`${tag}: ${pill.none}`); continue; }
+          await sleep(400);
+          const box = await f.evaluate(k => { const r = document.querySelector(`[data-row="${k}"] [data-color]`).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }, k);
+          const off = page === "appview.html" ? await p.evaluate(() => { const r = document.querySelector("iframe").getBoundingClientRect(); return [r.x, r.y]; }) : [0, 0];
+          await p.touchscreen.tap(off[0] + box[0], off[1] + box[1]); await sleep(500);
+          const d = await f.evaluate(() => {
+            const dlg = $("dlg"), b = $("dlgBox"), sv = b.querySelector(".cpsv"), S = $("stick").getBoundingClientRect(), B = b.getBoundingClientRect(), L = $("list").getBoundingClientRect();
+            const side = L.left >= S.right - 1, dark = parseFloat(getComputedStyle(dlg, "::before").top) || 0;
+            return { open: dlg.classList.contains("open"), sv: !!sv, under: side ? B.left >= S.right - 1 : B.top >= S.bottom - 1, undimmed: side ? (parseFloat(getComputedStyle(dlg, "::before").left) || 0) >= S.right - dlg.getBoundingClientRect().left - 2 : dark >= S.bottom - dlg.getBoundingClientRect().top - 2, svr: sv && (r => [r.x + r.width * .8, r.y + r.height * .25])(sv.getBoundingClientRect()), stage: S.height };
+          });
+          if (!d.open || !d.sv) { bad.push(`${tag}: the editor's colour picker did not open (${await f.evaluate(([x, y]) => { const e = document.elementFromPoint(x, y); return e ? e.outerHTML.slice(0, 120) : "nothing"; }, box)})`); continue; }
+          if (!d.under) bad.push(`${tag}: the picker covers the preview`);
+          if (!d.undimmed) bad.push(`${tag}: the preview is dimmed under the picker`);
+          // a drag on the colour square: the preview draws the colour while the finger is still down
+          const sx = off[0] + d.svr[0], sy = off[1] + d.svr[1];
+          const cdp = await ctx.newCDPSession(p);
+          await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: sx - 30, y: sy + 20 }] }); await sleep(60);
+          for (let i = 1; i <= 5; i++) { await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: sx - 30 + i * 6, y: sy + 20 - i * 4 }] }); await sleep(40); }
+          await sleep(450); // a background eases to its colour (.3 s)
+          const live = await f.evaluate(k => {
+            const v = String(V(k)), m = /^#([0-9a-f]{2})?([0-9a-f]{6})$/i.exec(v), n = parseInt(m[2], 16), rgb = `${n >> 16}, ${(n >> 8) & 255}, ${n & 255}`;
+            const seen = [...document.querySelectorAll("#stage *, #canvas *")].some(e => { const r = e.getBoundingClientRect(); if (r.width < 1 || r.height < 1) return false; const c = getComputedStyle(e); return [c.color, c.backgroundColor, c.borderTopColor, c.fill, c.stroke, c.backgroundImage, c.boxShadow].some(x => x && x.includes(rgb)); });
+            const pill = getComputedStyle(document.querySelector(`[data-row="${k}"] [data-color]`)).backgroundImage.includes(rgb);
+            return { v, seen, pill, alpha: m[1] || "" };
+          }, k);
+          await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); await sleep(100);
+          if (!live.seen) bad.push(`${tag}: the preview does not show the colour while it is picked (${live.v})`);
+          if (!live.pill) bad.push(`${tag}: the row's pill does not follow the colour`);
+          if (live.alpha === "00") bad.push(`${tag}: the picked colour stays fully see-through (${live.v})`);
+          // Cancel puts it back
+          const before = await f.evaluate(k => { const b = document.querySelector("#dlgBox .cpsw").style.getPropertyValue("--c"); $("dBack").click(); return b; }, k);
+          await sleep(400);
+          const after = await f.evaluate(k => [String(V(k)), $("dlg").classList.contains("open")], k);
+          if (after[1]) bad.push(`${tag}: Cancel did not close the picker`);
+          if (await f.evaluate(([k, b]) => colCss(V(k)) !== b, [k, before])) bad.push(`${tag}: Cancel did not put the colour back (${after[0]})`);
+          await cdp.detach();
+        }
+        ok(!errors.length, `${page}: page errors: ${errors.slice(0, 3).join(" | ")}`);
+        await ctx.close();
+      }
+      ok(!bad.length, bad.join("\n"));
+    },
+  },
+  {
+    name: "menu-filters-are-toggles-of-the-real-menu-items",
+    report: "Nov 29: Library / You bottom menu filter and Feed flyout menu filter still had a box to type names in",
+    async run() {
+      const { p, ctx, errors } = await open();
+      const r = await p.evaluate(async () => {
+        const out = {};
+        for (const [k, sw] of [["morphe_hide_account_menu_filter_strings", "morphe_hide_account_menu"], ["morphe_hide_feed_flyout_menu_filter_strings", "morphe_hide_feed_flyout_menu"]]) {
+          setPicker(false); setPref(sw, true); setPref(k, ""); commit(); goToSetting(k); await new Promise(r => setTimeout(r, 1200));
+          const row = document.querySelector(`[data-row="${k}"]`);
+          const names = [...row.querySelectorAll(".lchn")].map(e => e.textContent.trim());
+          const box = !!row.querySelector("input.lin");
+          // hide one item with its toggle: the value holds its name and the menu drawn in the preview loses it
+          const t = [...row.querySelectorAll("[data-lch]")].find(b => b.dataset.lch === (k.includes("account") ? "Time watched" : "Share"));
+          t && t.click(); await new Promise(r => setTimeout(r, 1500));
+          const shown = [...document.querySelectorAll("#stage .dev div, #canvas .dev div")].filter(e => e.getBoundingClientRect().height > 2 && !e.closest(".gone7") && e.children.length <= 2).map(e => e.textContent.trim());
+          out[k] = { names, box, value: String(V(k)), title: row.querySelector(".ttl")?.textContent.trim(), stillDrawn: shown.includes(k.includes("account") ? "Time watched" : "Share") };
+        }
+        return out;
+      });
+      const bad = [];
+      for (const [k, x] of Object.entries(r)) {
+        const want = k.includes("account") ? ["Your videos", "Time watched", "Get YouTube Premium"] : ["Save to Watch later", "Share", "Not interested", "Report"];
+        if (x.box) bad.push(`${k}: still has a box to type in`);
+        if (!want.every(n => x.names.includes(n))) bad.push(`${k}: toggles ${JSON.stringify(x.names)} miss some of ${want.join(", ")}`);
+        if (!/Time watched|Share/.test(x.value)) bad.push(`${k}: the toggle did not write the name (${JSON.stringify(x.value)})`);
+        if (x.stillDrawn) bad.push(`${k}: the hidden item is still drawn in the preview`);
+        if (/filter/i.test(x.title || "")) bad.push(`${k}: titled "${x.title}" like the switch above it`);
+      }
+      ok(!errors.length, errors.join(" | "));
+      ok(!bad.length, bad.join("\n"));
+      await ctx.close();
+    },
+  },
+  {
+    name: "feed-home-grouped-without-raw-or-repeated-titles",
+    report: "Nov 29: Feed > Home seemed to repeat items and was grouped poorly",
+    async run() {
+      const { p, ctx } = await open();
+      const r = await p.evaluate(async () => {
+        setPicker(false); goToSetting("morphe_hide_youtube_doodles"); await new Promise(r => setTimeout(r, 1500));
+        const heads = [...document.querySelectorAll("#list .subhead")].map(e => e.textContent.trim());
+        const rows = [...document.querySelectorAll("#list [data-row]")].filter(r => !r.closest(".kids:not(.open)"));
+        const titles = rows.map(r => { const sh = r.closest(".shared")?.querySelector(".shead")?.textContent.trim() || r.querySelector(".over")?.textContent.trim() || ""; return [sh, r.querySelector(".ttl")?.textContent.replace(/\d+$/, "").trim()]; });
+        const raw = titles.filter(([, t]) => /^(hide|show|disable|enable) [a-z_ ]+$/.test(t || "") && t === t.toLowerCase());
+        const seen = new Map(), dup = [];
+        for (const [sh, t] of titles) { const key = sh + "|" + t; if (seen.has(key)) dup.push(key); seen.set(key, 1); }
+        return { heads, raw, dup };
+      });
+      ok(r.heads.length >= 8, `Feed > Home has only ${r.heads.length} headings: ${r.heads.join(", ")}`);
+      ok(!r.raw.length, `rows titled with a raw setting name: ${r.raw.map(x => x[1]).join(", ")}`);
+      ok(!r.dup.length, `titles repeated in the same group: ${r.dup.join(", ")}`);
+      await ctx.close();
+    },
+  },
+  {
+    name: "editor-text-larger-controls-same-size",
+    report: "Nov 29: text of the redesign 10% larger, controls not larger; live previews keep their sizes",
+    async run() {
+      const bad = [];
+      for (const th of ["clean", "glass", "yt"]) {
+        const { p, ctx } = await open();
+        const r = await p.evaluate(async th => {
+          if (th !== "clean") { theme = th; applyTheme(); }
+          setPicker(false); goToSetting("morphe_hide_cast_button"); await new Promise(r => setTimeout(r, 1500));
+          const app = $("app"), m = () => {
+            const t = document.querySelector("#list .row .ttl"), tg = document.querySelector("#list .lt7, #list .sw"), tab = document.querySelector("#tabs .tab7"), st = document.querySelector("#stage [style*='font-size']");
+            return { t: parseFloat(getComputedStyle(t).fontSize), tg: tg.getBoundingClientRect().width, tgh: tg.getBoundingClientRect().height, tab: tab.getBoundingClientRect().height, st: st ? parseFloat(getComputedStyle(st).fontSize) : 0 };
+          };
+          const now = m(); app.style.setProperty("--tx", "1"); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); const base = m(); app.style.removeProperty("--tx");
+          return { now, base };
+        }, th);
+        const { now, base } = r;
+        if (Math.abs(now.t / base.t - 1.1) > .02) bad.push(`${th}: a card title is ${now.t}px, ${base.t}px at the old size (not 10% larger)`);
+        if (Math.abs(now.tg - base.tg) > 1.5 || Math.abs(now.tgh - base.tgh) > .5) bad.push(`${th}: a toggle changed size with the text (${base.tg.toFixed(1)} to ${now.tg.toFixed(1)}px wide)`);
+        if (Math.abs(now.tab - base.tab) > .5) bad.push(`${th}: the tabs got taller`);
+        if (now.st !== base.st) bad.push(`${th}: text in the live preview changed size (${base.st} to ${now.st}px)`);
+        await ctx.close();
+      }
+      ok(!bad.length, bad.join("\n"));
+    },
+  },
+  {
+    name: "colour-picker-buttons-one-size",
+    report: "Nov 29: Translated text color: OK, Cancel and Default were not the same size",
+    async run() {
+      const bad = [];
+      for (const th of ["clean", "glass", "yt"]) {
+        const { p, ctx } = await open();
+        const r = await p.evaluate(async th => {
+          if (th !== "clean") { theme = th; applyTheme(); }
+          setPicker(false); setPref("morphe_live_chat_translate", true); setPref("morphe_live_chat_translate_use_color", true); commit(); goToSetting("morphe_live_chat_translate_color"); await new Promise(r => setTimeout(r, 1200));
+          colorPop("morphe_live_chat_translate_color"); await new Promise(r => setTimeout(r, 600));
+          return [...document.querySelectorAll("#dlgBox .acts .dbtn")].map(b => { const q = b.getBoundingClientRect(), cs = getComputedStyle(b); return [b.textContent.trim(), Math.round(q.width), Math.round(q.height), cs.backgroundColor]; });
+        }, th);
+        if (r.length !== 3) { bad.push(`${th}: ${r.length} buttons`); continue; }
+        const [w, h] = [r.map(x => x[1]), r.map(x => x[2])];
+        if (Math.max(...w) - Math.min(...w) > 2 || Math.max(...h) - Math.min(...h) > 1) bad.push(`${th}: ${r.map(x => `${x[0]} ${x[1]}x${x[2]}`).join(", ")}`);
+        if (th !== "yt" && new Set(r.slice(1).map(x => x[3])).size > 1) bad.push(`${th}: Cancel and Default look different (${r.map(x => x[3]).join(" / ")})`);
+        await ctx.close();
+      }
+      ok(!bad.length, bad.join("\n"));
+    },
+  },
+  {
+    name: "snackbar-both-themes-and-locks-say-what-unlocks",
+    report: "Nov 29: the light snackbar colour and the locked theme custom colours were confusing next to the other options",
+    async run() {
+      const { p, ctx } = await open();
+      const r = await p.evaluate(async () => {
+        setPicker(false); setPref("morphe_custom_snackbar_theme", true); setPref("morphe_custom_snackbar_color_dark", "#123456"); setPref("morphe_custom_snackbar_color_light", "#FFD6E0"); commit();
+        goToSetting("morphe_custom_snackbar_corner_radius"); await new Promise(r => setTimeout(r, 1500));
+        const bgs = [...document.querySelectorAll('#stage [data-k="morphe_hide_snackbar"] > div, #stage [data-k="morphe_hide_snackbar"]')].map(e => getComputedStyle(e).backgroundColor);
+        setPref("morphe_theme_color_dark", "PURE_BLACK"); commit(); goToSetting("morphe_theme_color_dark_custom"); await new Promise(r => setTimeout(r, 1500));
+        const need = document.querySelector('[data-row="morphe_theme_color_dark_custom"] .need3')?.textContent.trim() || "";
+        return { bgs, need };
+      });
+      ok(r.bgs.some(b => b.includes("18, 52, 86")) && r.bgs.some(b => b.includes("255, 214, 224")), `the snackbar preview does not show both theme colours at once: ${r.bgs.join(" | ")}`);
+      ok(/Custom/.test(r.need), `the locked custom dark colour does not say it needs Custom: "${r.need}"`);
+      await ctx.close();
+    },
+  },
+  {
+    name: "menu-filter-items-drawn-where-they-sit",
+    report: "Nov 29 (14:01): the menu filter toggles had no animation of the item leaving, and no picture of where each item sits; their cards carried a wordy line",
+    async run() {
+      const { p, ctx, errors } = await open();
+      const r = await p.evaluate(async () => {
+        const out = {};
+        for (const [k, sw] of [["morphe_hide_account_menu_filter_strings", "morphe_hide_account_menu"], ["morphe_hide_feed_flyout_menu_filter_strings", "morphe_hide_feed_flyout_menu"]]) {
+          setPicker(false); setPref(sw, true); setPref(k, ""); commit(); goToSetting(k); await new Promise(r => setTimeout(r, 1200));
+          const row = () => document.querySelector(`[data-row="${k}"]`);
+          const sum = row().querySelector(".sum")?.textContent.trim() || "";
+          const miss = [];
+          for (const name of LIST_NAMES[k]) {
+            const t = [...row().querySelectorAll("[data-lch]")].find(b => b.dataset.lch === name); if (!t) { miss.push(name + " (no toggle)"); continue; }
+            t.click(); await new Promise(r => setTimeout(r, 450));
+            const m = [...document.querySelectorAll("#canvas .dev .tgt7")].filter(e => e.classList.contains("mark7") || e.classList.contains("gone7"));
+            const hit = m.find(e => (e.dataset.it || "").toLowerCase().includes(name.toLowerCase()) && !e.classList.contains("instant7"));
+            const dev = document.querySelector("#canvas .dev"), d = dev && dev.getBoundingClientRect(), h = hit && hit.getBoundingClientRect();
+            if (!hit) miss.push(name + " (not marked)"); else if (h.height > 2 && (h.bottom > d.bottom + 1 || h.top < d.top - 1)) miss.push(name + " (outside the phone)");
+            [...row().querySelectorAll("[data-lch]")].find(b => b.dataset.lch === name)?.click(); await new Promise(r => setTimeout(r, 250));
+          }
+          out[k] = { sum, miss };
+        }
+        return out;
+      });
+      const bad = [];
+      for (const [k, x] of Object.entries(r)) {
+        if (/exactly this name|contains the name/.test(x.sum)) bad.push(`${k}: still says "${x.sum}"`);
+        if (x.miss.length) bad.push(`${k}: ${x.miss.join(", ")}`);
+      }
+      ok(!errors.length, errors.join(" | "));
+      ok(!bad.length, bad.join("\n"));
+      await ctx.close();
+    },
+  },
+  {
+    name: "queue-pages-load-three-without-sentences",
+    report: "Nov 29 (14:01): Load queue pages on scroll had white sentences and only 2 videos came in",
+    async run() {
+      const { p, ctx } = await open();
+      const r = await p.evaluate(async () => {
+        setPicker(false); goToSetting("morphe_native_queue_fetch_on_scroll"); await new Promise(r => setTimeout(r, 400));
+        select("morphe_native_queue_fetch_on_scroll", "list"); await new Promise(r => setTimeout(r, 2600));
+        const feet = [...document.querySelectorAll("#canvas .sf7, #canvas .foot")].map(e => e.textContent.trim()).filter(Boolean);
+        const sides = [...document.querySelectorAll("#canvas .dl7")].map(c => [...c.querySelectorAll(".q7 > div")].filter(d => /Up next/.test(d.textContent)).length);
+        return { feet, sides };
+      });
+      ok(!r.feet.length, `sentences under the phones: ${r.feet.join(" | ")}`);
+      ok(r.sides.includes(3) && r.sides.includes(0), `new videos per side: ${JSON.stringify(r.sides)} (want 0 Off, 3 On)`);
+      await ctx.close();
+    },
+  },
+  {
+    name: "glass-lens-bends-only-while-moving",
+    report: "Nov 29 (14:01, 15:14, 17:11): Glass words never warped; then the toggles' edges looked jagged with the words doubled, tabs looked unchanged, and the wheel's numbers stayed bent at rest",
+    async run() {
+      const { p, ctx } = await open();
+      // Light glass: the level a phone may quietly drop to still has these lenses
+      await p.evaluate(() => { theme = "glass"; applyTheme(); glassForced = 1; glassTierApply(); design = "clean"; setPicker(false); renderAll(); }); await sleep(800);
+      const r = await p.evaluate(async () => {
+        const wait = ms => new Promise(r => setTimeout(r, ms));
+        const scaleOf = c => { const id = (getComputedStyle(c).filter.match(/#([^"')]+)/) || [])[1], f = id && document.getElementById(id); return f ? +f.querySelector("feDisplacementMap").getAttribute("scale") : -1; };
+        const gx = sp => { const g = document.createRange(); g.selectNodeContents(sp); return g.getBoundingClientRect().left; };
+        const out = {};
+        // the map is drawn at the screen's own pixels (Skia samples it nearest-neighbour: a CSS-pixel map stretched to the phone showed stair steps)
+        const m = lensMap(60, 30, 15, LENS_MOTION); out.mapPx = (m.W || 0) / 60; out.dpr = LENS_DPR();
+        goToSetting("morphe_mute_video_button"); await wait(1500);
+        let t = document.querySelector('[data-row="morphe_mute_video_button"] .lt7'); t.scrollIntoView({ block: "center" }); await wait(700);
+        t = document.querySelector('[data-row="morphe_mute_video_button"] .lt7');
+        out.restCopy = !!document.querySelector(".lenscopy"); out.restLensing = !!document.querySelector(".lensing");
+        t.click(); let peak = 0, seen = 0, doubled = 0, drift = 0;
+        for (let i = 0; i < 16; i++) {
+          await wait(30); const c = document.querySelector(".lenscopy"); if (!c) continue; seen++;
+          peak = Math.max(peak, scaleOf(c));
+          const o = c.previousElementSibling; // the toggle itself: its words are hidden while the copy shows them, never both
+          if (!o.classList.contains("lensing") || getComputedStyle(o.querySelector("span")).webkitTextFillColor !== "rgba(0, 0, 0, 0)") doubled++;
+          const a = o.querySelectorAll(":scope > span"), b = c.querySelectorAll(":scope > span");
+          a.forEach((sp, k) => { if (b[k]) drift = Math.max(drift, Math.abs(gx(sp) - gx(b[k]))); });
+        }
+        Object.assign(out, { seen, peak, doubled, drift });
+        await wait(1200); out.afterCopy = !!document.querySelector(".lenscopy"); out.afterLensing = !!document.querySelector(".lensing");
+        // a tab row scrolled to the side: the copy shows the same tabs in the same places
+        const row = [...document.querySelectorAll(".tabs7")].find(e => e.offsetWidth && !e.classList.contains("lenscopy"));
+        if (row) {
+          row.scrollIntoView({ block: "center" }); await wait(500); const ts = [...row.querySelectorAll(".tab7")], cur = ts.findIndex(e => e.getAttribute("aria-selected") === "true");
+          ts[(cur + 1) % ts.length].click(); let tabOff = 0, tabSeen = 0, tabPeak = 0;
+          for (let i = 0; i < 14; i++) { await wait(35); const c = document.querySelector(".tabs7.lenscopy"); if (!c) continue; tabSeen++; tabPeak = Math.max(tabPeak, scaleOf(c)); const o = c.previousElementSibling; const A = o.querySelectorAll(".tab7"), B = c.querySelectorAll(".tab7"); A.forEach((e, k) => { if (B[k]) tabOff = Math.max(tabOff, Math.abs(e.getBoundingClientRect().left - B[k].getBoundingClientRect().left)); }); }
+          Object.assign(out, { tabSeen, tabOff, tabPeak });
+        }
+        // the wheel: crisp at rest, bent only while it turns
+        const w = [...document.querySelectorAll("#list .wheel")].find(e => e.offsetWidth && !e.classList.contains("off"));
+        if (w) {
+          w.scrollIntoView({ block: "center" }); await wait(700); out.wRest = w.classList.contains("wbend") || getComputedStyle(w.querySelector(".wmag")).display !== "none";
+          let pos = +w.dataset.pos || 0, bent = 0;
+          for (let i = 0; i < 12; i++) { pos += .25; wheelPaint(w, pos); await new Promise(r => requestAnimationFrame(r)); await wait(16); if (w.classList.contains("wbend")) bent++; }
+          out.wBent = bent; await wait(900); out.wAfter = w.classList.contains("wbend");
+        }
+        return out;
+      });
+      ok(r.mapPx >= r.dpr - .01, `the lens map is drawn at ${r.mapPx} px per CSS px on a ${r.dpr}x screen`);
+      ok(!r.restCopy && !r.restLensing, "a lens copy is on screen at rest");
+      ok(r.seen >= 4 && r.peak > 1, `the toggle did not bend while its colour moved (${r.seen} samples, peak ${r.peak})`);
+      ok(r.doubled === 0, `the toggle's own words showed under the bent copy (${r.doubled} samples)`);
+      ok(r.drift < 1, `the copy's words sat ${r.drift.toFixed(1)} px off the toggle's words`);
+      ok(!r.afterCopy && !r.afterLensing, "the lens stayed after the toggle settled");
+      if (r.tabSeen !== undefined) { ok(r.tabSeen >= 3 && r.tabPeak > 1, `the tabs did not bend while the fill moved (${r.tabSeen} samples, peak ${r.tabPeak})`); ok(r.tabOff < 1, `the tab copy sat ${r.tabOff.toFixed(1)} px off the tabs`); }
+      if (r.wRest !== undefined) { ok(!r.wRest, "the wheel is bent at rest"); ok(r.wBent >= 4, `the wheel did not bend while turning (${r.wBent} frames)`); ok(!r.wAfter, "the wheel stayed bent after it stopped"); }
+      await ctx.close();
+    },
+  },
+  {
+    name: "locks-name-the-setting-they-need",
+    report: "Nov 29 (14:01): the snackbar colours were locked while Custom snackbar was off, with only \"Parent setting must be On\"",
+    async run() {
+      const { p, ctx } = await open();
+      const t = await p.evaluate(async () => { setPicker(false); setPref("morphe_custom_snackbar_theme", false); commit(); goToSetting("morphe_custom_snackbar_color_light"); await new Promise(r => setTimeout(r, 1500)); return document.querySelector('[data-row="morphe_custom_snackbar_color_light"]')?.textContent || ""; });
+      ok(/Custom snackbar/.test(t) && !/Parent setting must be/.test(t), `the lock does not name Custom snackbar: ${t.slice(0, 200)}`);
+      await ctx.close();
+    },
+  },
+  {
+    name: "stories-drawn-where-morphe-acts-nov29",
+    report: "Nov 29 (14:01): another story was on the wrong screen (Help & feedback); a pass against Morphe's code found about 20 more",
+    async run() {
+      const { p, ctx, errors } = await open();
+      const r = await p.evaluate(async () => {
+        const html = async (k, ms = 1600) => { setPicker(false); goToSetting(k); await new Promise(r => setTimeout(r, 300)); select(k, "list"); await new Promise(r => setTimeout(r, ms)); return document.querySelector("#canvas")?.innerHTML || ""; };
+        const out = {};
+        out.album = /Artist ·/.test(await html("morphe_hide_album_cards")) && !/midnight tapes<\/div>/.test(await html("morphe_hide_album_cards", 200));
+        out.youMay = /You may like/.test(await html("morphe_hide_you_may_like_section"));
+        out.history = /Recent searches/.test(await html("morphe_settings_search_history"));
+        out.series = /Series/.test(await html("morphe_series_tracker"));
+        out.notif = /New Short from/.test(await html("morphe_hide_shorts_notifications"));
+        out.desc = /Description/.test(await html("morphe_hide_shorts_video_description"));
+        out.loop = /Loop \d of/.test(await html("morphe_loop_count", 3200)) === false;
+        out.vot = !/voice-over|Привет/.test(await html("morphe_vot_enabled"));
+        out.chapters = (await html("morphe_disable_chapter_skip_double_tap", 300), document.querySelectorAll("#canvas .dl7")[0]?.querySelectorAll(".finger, [class*=finger]").length >= 2);
+        setPref("morphe_speed_tap_and_hold", 0); commit(); const sp = await html("morphe_speed_tap_and_hold", 1200); out.speed0 = !/0x ▸▸/.test(sp);
+        out.mini = /Lo-fi beats/.test(await html("morphe_miniplayer_swipe_up_expand", 300));
+        return out;
+      });
+      const bad = Object.entries(r).filter(([, v]) => !v).map(([k]) => k);
+      ok(!errors.length, errors.join(" | "));
+      ok(!bad.length, `stories still drawn the old way: ${bad.join(", ")}`);
+      await ctx.close();
+    },
+  },
+  {
+    name: "stories-fixed-nov29-pm",
+    report: "Nov 29 (15:14): faded half phones hid the shown parts, chapter skip fingers on one side, haptic pill over the level bar, the two navigation animations looked the same, an empty grey page under the opened player, an invented 'Live Short skipped' toast",
+    async run() {
+      const { p, ctx, errors } = await open();
+      const r = await p.evaluate(async () => {
+        const go = async (k, ms) => { setPicker(false); goToSetting(k); await new Promise(r => setTimeout(r, 300)); select(k, "list"); await new Promise(r => setTimeout(r, ms)); return [...document.querySelectorAll("#canvas .dl7 .dev")]; };
+        const out = {};
+        // half phones: the fade is short, and the three stories Max named draw a whole phone
+        out.fade = CROP_FADE <= 12;
+        // and the parts they show sit clear of the fade (a whole phone, or above the fade of a half one)
+        const clear = d => { if (!d.classList.contains("crop7")) return true; const b = d.getBoundingClientRect(), k = b.height / d.offsetHeight, H = d.clientHeight, cut = +d.dataset.cut || CROP_CUT, top = d.classList.contains("ctop7"), edge = top ? b.top + (H - cut - CROP_FADE) * k : b.top + (cut + CROP_FADE) * k; return [...d.querySelectorAll(".tgt7:not(.gone7), .new7, .pd7, .show7")].every(e => { const r = e.getBoundingClientRect(); return r.height < 2 || (top ? r.bottom <= edge + 2 : r.top >= edge - 2); }); };
+        for (const k of ["morphe_post_image_download", "morphe_shorts_autoplay_background", "morphe_hide_album_cards", "morphe_hide_shorts_notifications"]) out[k] = (await go(k, 1600)).every(clear);
+        // chapter skip: one finger on each side
+        { const d = (await go("morphe_disable_chapter_skip_double_tap", 500))[0], b = d.getBoundingClientRect(); const xs = [...d.querySelectorAll(".finger")].map(f => (f.getBoundingClientRect().left + f.getBoundingClientRect().width / 2 - b.left) / b.width); out.fingers = xs.length >= 2 && Math.min(...xs) < .35 && Math.max(...xs) > .65; }
+        // haptic: the buzz pill and the level bar never overlap
+        { const d = (await go("morphe_swipe_haptic_feedback", 1700))[1]; const v = d.querySelector(".vib7"), l = d.querySelector(".lvl7"); const a = v && v.getBoundingClientRect(), c = l && l.getBoundingClientRect(); out.haptic = !!a && !!c && (a.right <= c.left || c.right <= a.left || a.bottom <= c.top || c.bottom <= a.top); }
+        // navigation animations: Off swaps the page at once, On eases it in
+        { const ds = await go("morphe_navigation_bar_animations", 0); await new Promise(r => setTimeout(r, 1)); let off = 0, on = 0; for (let i = 0; i < 40; i++) { await new Promise(r => setTimeout(r, 25)); const o = ds.map(d => +getComputedStyle(d.querySelector(".pg2") || d).opacity); if (o[0] > .99) off++; if (o[1] > .05 && o[1] < .95) on++; } out.nav = off > 0 && on > 0; }
+        // swipe up: a watch page under the opened player
+        { const ds = await go("morphe_miniplayer_swipe_up_expand", 2600); const w = ds[1] && ds[1].querySelector(".wp7"); out.watch = !!w && +getComputedStyle(w).opacity > .9 && /Subscribe/.test(w.textContent); }
+        // live Shorts: no toast
+        { const ds = await go("morphe_skip_live_shorts", 2400); out.live = !/skipped/i.test(ds.map(d => d.textContent).join(" ")); }
+        return out;
+      });
+      const bad = Object.entries(r).filter(([, v]) => !v).map(([k]) => k);
+      ok(!errors.length, errors.join(" | "));
+      ok(!bad.length, `still drawn the old way: ${bad.join(", ")}`);
+      await ctx.close();
+    },
+  },
+  {
+    name: "swipe-zone-preview-flashes-dimming",
+    report: "Nov 29 (15:14, then 17:11): Press for Swipe zone preview flashed in a loop and its fade out was never complete; then: flash faster, and dim rather than fade out completely",
+    async run() {
+      const { p, ctx } = await open();
+      const r = await p.evaluate(async () => {
+        setPicker(false); goToSetting("morphe_swipe_zone_preview"); await new Promise(r => setTimeout(r, 300)); select("morphe_swipe_zone_preview", "list");
+        const o = []; for (let i = 0; i < 70; i++) { await new Promise(r => setTimeout(r, 50)); const zs = [...document.querySelectorAll("#stage .zones")]; o.push(zs.length ? Math.max(...zs.map(z => +getComputedStyle(z).opacity)) : 0); }
+        return o;
+      });
+      const low = Math.min(...r.slice(4)), mids = r.filter(v => v > .45 && v < .9).length;
+      let peaks = 0; for (let i = 1; i < r.length; i++) if (r[i] > .95 && r[i - 1] <= .95) peaks++;
+      ok(low > .2, `the zones fade out completely between flashes (down to ${low.toFixed(2)})`);
+      ok(low < .5, `the zones do not dim between flashes (lowest ${low.toFixed(2)})`);
+      ok(peaks >= 4, `the zones flash only ${peaks} times in 3.5 s`);
+      ok(mids >= 4, `the zones snap instead of easing (${mids} mid samples)`);
+      await ctx.close();
+    },
+  },
+  {
+    name: "stories-fixed-nov29-eve",
+    report: "Nov 29 (17:11): Double-tap chapter skip lost its two taps, Auto hide skip button hid at once, Skip live Shorts moved on as slowly as a finger, Autoplay in background was incomplete, Push notifications ran off the phone",
+    async run() {
+      const { p, ctx, errors } = await open();
+      const r = await p.evaluate(async () => {
+        const wait = ms => new Promise(r => setTimeout(r, ms));
+        const play = async k => { setPicker(false); goToSetting(k); await wait(300); select(k, "list"); };
+        const out = {};
+        // two fingers, each tapping twice (a tap restarts the finger's "tap" class)
+        await play("morphe_disable_chapter_skip_double_tap");
+        const taps = new Map(), obs = new MutationObserver(ms => ms.forEach(m => { const e = m.target; if (e.classList.contains("finger") && e.classList.contains("tap") && !(m.oldValue || "").includes("tap")) taps.set(e, (taps.get(e) || 0) + 1); }));
+        obs.observe(document.querySelector("#canvas"), { subtree: true, attributes: true, attributeFilter: ["class"], attributeOldValue: true });
+        await wait(1600); obs.disconnect(); out.taps = [...taps.values()].filter(n => n >= 2).length;
+        // the skip button stays up a while on the On phone before it fades (frame timeline)
+        await play("morphe_sb_auto_hide_skip_button");
+        const t0 = performance.now(); let gone = null, offGone = false;
+        for (let i = 0; i < 50 && gone == null; i++) { await wait(150); const sk = [...document.querySelectorAll("#canvas .sk")]; if (sk.length === 2) { if (+getComputedStyle(sk[1]).opacity < .5) gone = performance.now() - t0; if (+getComputedStyle(sk[0]).opacity < .5) offGone = true; } }
+        out.skipShown = gone; out.offGone = offGone;
+        // the automatic move to the next Short takes half the finger's swipe
+        await play("morphe_skip_live_shorts"); await wait(200);
+        const durs = new Set(); const o2 = new MutationObserver(ms => ms.forEach(m => { const t = m.target.style.transition.match(/transform (\d+)ms/); if (t) durs.add(+t[1]); }));
+        o2.observe(document.querySelector("#canvas"), { subtree: true, attributes: true, attributeFilter: ["style"] }); await wait(2600); o2.disconnect();
+        out.shortDurs = [...durs].sort((a, b) => a - b);
+        // Autoplay in background: On shows the next Shorts' names, Off keeps the same one and shows the loop mark
+        await play("morphe_shorts_autoplay_background"); let names = new Set(), loop = false;
+        for (let i = 0; i < 45; i++) { await wait(130); const ps = document.querySelectorAll("#canvas .pip7"); if (ps.length === 2) { ps[1].querySelectorAll(".pv8 b").forEach(b => names.add(b.parentElement.textContent)); if (ps[0].querySelector(".lp7")) loop = true; if (ps[0].querySelectorAll(".pv8").length !== 1) loop = "two"; } }
+        out.apNames = names.size; out.apLoop = loop;
+        // Push notifications: the cards stay inside the phone
+        await play("morphe_hide_shorts_notifications"); await wait(1300);
+        const d = document.querySelector("#canvas .dev"), R = d.getBoundingClientRect();
+        out.notifOver = Math.max(...[...d.querySelectorAll("b")].map(b => b.parentElement.parentElement.getBoundingClientRect().right - R.right));
+        return out;
+      });
+      ok(r.taps >= 2, `the chapter skip's fingers did not both tap twice (${r.taps} of 2)`);
+      ok(r.skipShown != null && r.skipShown > 2000, `the On phone's Skip button hid after ${r.skipShown == null ? "never" : Math.round(r.skipShown) + " ms"} (it should stay over 2 s)`);
+      ok(!r.offGone, "the Off phone's Skip button hid");
+      ok(r.shortDurs.length >= 2 && r.shortDurs[0] * 2 <= r.shortDurs[r.shortDurs.length - 1] + 1, `the automatic move is not twice as fast as the finger's swipe: ${r.shortDurs.join(", ")} ms`);
+      ok(r.apNames >= 3, `Autoplay in background On did not move through the next Shorts (${r.apNames} names)`);
+      ok(r.apLoop === true, `Autoplay in background Off did not loop the same Short under a loop mark (${r.apLoop})`);
+      ok(r.notifOver <= 1, `the push notification cards run ${r.notifOver.toFixed(0)} px past the phone`);
+      ok(!errors.length, `page errors: ${errors.join("; ")}`);
+      await ctx.close();
+    },
+  },
+  {
+    name: "no-code-after-line-comments",
+    report: "Nov 29 (17:11): Double-tap chapter skip's taps were written after a // comment on the same line and never ran",
+    async run() {
+      const fs = require("fs"), path = require("path"), dir = path.join(__dirname, "../../web/js"), bad = [];
+      for (const f of fs.readdirSync(dir).filter(f => f.endsWith(".js"))) fs.readFileSync(path.join(dir, f), "utf8").split("\n").forEach((l, i) => {
+        const c = l.search(/(^|[\s;)}])\/\/ /); if (c < 0) return; const tail = l.slice(c);
+        // a step or call written after the comment: "at(350, () => {", "fingerTo(f, ...);"
+        if (/\b(at|later|dT|setTimeout|fingerTo|tapF)\(\d*[^)]*\)\s*=>|\);\s*(at|later|dT|fingerTo|tapF)\(/.test(tail) && /=> \{[^}]*\}\);/.test(tail)) bad.push(`${f}:${i + 1}`);
+      });
+      ok(!bad.length, `code after a // comment never runs: ${bad.join(", ")}`);
+    },
+  },
+  {
+    name: "twin-rows-name-their-bar",
+    report: "Nov 29 (15:14): Navigation showed Create, Notifications, Search and Settings button twice with the same titles (navigation bar and toolbar)",
+    async run() {
+      const { p, ctx } = await open();
+      const r = await p.evaluate(async () => {
+        setPicker(false); goToSetting("morphe_hide_toolbar_create_button"); await new Promise(r => setTimeout(r, 1500));
+        const txt = k => { const row = document.querySelector(`[data-row="${k}"]`); return row ? (row.closest(".card, .unit") || row).textContent : ""; };
+        return { bar: txt("morphe_hide_create_button"), tool: txt("morphe_hide_toolbar_create_button") };
+      });
+      ok(/Navigation bar/.test(r.bar), `the navigation bar's Create button row does not say so: ${r.bar.slice(0, 120)}`);
+      ok(/Toolbar/.test(r.tool), `the toolbar's Create button row does not say so: ${r.tool.slice(0, 120)}`);
       await ctx.close();
     },
   },

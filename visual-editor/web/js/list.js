@@ -554,7 +554,7 @@ function stateChip(k) {
 }
 function summaryFor(k) { const p = PREF[k]; const v = V(k);
   // a list drawn as toggles (listChoices): Morphe's "Enter ... separated by new lines" would ask for typing
-  if (p.type === "string" && isListBox(k) && !listJSON(k) && !listNumeric(k) && listNames(k)) return "Hide takes out everything whose title contains the name";
+  if (p.type === "string" && isListBox(k) && !listJSON(k) && !listNumeric(k) && listNames(k)) return ""; // name lists carry no explanation line (Max, Nov 29: menu items, then the carousel filter)
   if (p.type === "boolean") return cleanSum(k, fmtSum(k, (v ? p.summaryOn : p.summaryOff) || p.summary || "")); return fmtSum(k, p.summary || ""); }
 // "Disable X" reads "X" in the clean design, with On on the left and Off on the right, but Morphe's
 // description still tells what turning it on does ("Disables playlist and live chat panels from opening
@@ -621,7 +621,7 @@ function controlFor(k) {
   if (p.type === "string") {
     // Morphe opens the system file picker for these; the preview does the same (FILE_PICK: what each one takes)
     if (p.widget === "NonInteractivePreference" && /_file$/.test(k)) { const fp = FILE_PICK[k] || FILE_PICK.image; return `<div class="ctl side"><label class="opt filepick" ${dis ? 'aria-disabled="true"' : ""}>${I(fp.icon)}${v ? "Change " + fp.word : "Choose " + fp.word}<input type="file" accept="${fp.accept}" data-file="${k}" ${dis} hidden></label>${v ? `<span class="val">${esc(v)}</span>` : ""}</div>`; }
-    if (/color/.test(k) && /^#/.test(String(v))) return `<div class="ctl side"><input type="color" value="#${String(v).slice(-6)}" data-set="${k}" ${dis} aria-label="${esc(shownTitle(k))}"><span class="val">${esc(v)}</span></div>`;
+    if (isColor(k)) return `<div class="ctl side"><button class="colpill" data-color="${k}" style="--c:${colCss(v)}" ${dis} aria-label="${esc(shownTitle(k))}: ${esc(v)}"></button><span class="val" data-val-of="${k}">${esc(v)}</span></div>`;
     if (isListBox(k)) return listBox(k, dis);
     return `<div class="ctl"><input type="text" value="${esc(v)}" data-set="${k}" ${dis} aria-label="${esc(shownTitle(k))}"></div>`;
   }
@@ -664,8 +664,19 @@ function listItems(k, from = V(k)) {
 // was typed before (or in Morphe) and isn't one of the names gets a toggle of its own, so nothing is lost;
 // one switched to Show keeps its toggle until the editor reloads. The names are read from the description, of
 // the setting or of its parent, so a name Morphe adds there shows up on its own.
+let lchPeek = null; // a list name just tapped ({ k, name, t }): its menu picture marks where that item sits
 const lchOff = {}; // names switched to Show in this visit that aren't Morphe's: their toggles stay
+// Menus whose filter takes the names of YouTube's own menu items, which Morphe's description does not list:
+// the items those menus really have (YouTube's English names). LayoutComponentsFilter: the Library / You
+// bottom menu hides an item whose name CONTAINS a line (hideAccountItem; Downloads is a video lockup the name
+// can't reach, it has its own switch), the feed flyout menu one whose WHOLE name is a line, any case
+// (isFlyoutMenuFiltered). Max, Nov 29: toggles of the real items, no box to type in.
+const LIST_NAMES = {
+  morphe_hide_account_menu_filter_strings: ["Your videos", "Your movies", "Your clips", "Your courses", "Your Premium benefits", "Get YouTube Premium", "Purchases and memberships", "Time watched", "Your data in YouTube", "Help & feedback"],
+  morphe_hide_feed_flyout_menu_filter_strings: ["Play next in queue", "Add to queue", "Save to Watch later", "Save to playlist", "Download video", "Share", "Not interested", "Don't recommend channel", "Report"],
+};
 function listNames(k) {
+  if (LIST_NAMES[k]) return LIST_NAMES[k];
   const src = [PREF[k].summary, ...(PREF[k].parents || []).map(x => PREF[x.key]?.summary)].map(t => /\(e\.g\.,?\s*([^)]+)\)/i.exec(String(t || ""))).find(Boolean);
   return src ? src[1].split(",").map(x => x.trim().replace(/\.$/, "")).filter(Boolean) : null;
 }
@@ -675,9 +686,12 @@ function listChoices(k, dis) {
   const tog = (t, on) => design === "clean"
     ? `<button class="lt7" role="switch" data-lch="${esc(t)}" aria-checked="${on}" data-at="${on ? "l" : "r"}" data-tone="${on ? "neg" : "pos"}" ${dis} aria-label="${esc(t)}: ${on ? "Hide" : "Show"}"><i></i><span>Hide</span><span>Show</span></button>`
     : `<button class="sw" role="switch" data-lch="${esc(t)}" aria-checked="${on}" ${dis} aria-label="Hide ${esc(t)}"></button>`;
-  return `<div class="ctl lch2" data-lst="${k}">${all.map(t => `<span class="lchc"><span class="lchn">${esc(t)}</span>${tog(t, items.includes(t))}</span>`).join("")}</div>`;
+  // long names (menu items) one to a line, so they are read whole instead of cut (Max, Nov 29)
+  const one = all.reduce((n, t) => n + t.length, 0) / Math.max(1, all.length) > 12;
+  return `<div class="ctl lch2${one ? " one" : ""}" data-lst="${k}">${all.map(t => `<span class="lchc"><span class="lchn">${esc(t)}</span>${tog(t, items.includes(t))}</span>`).join("")}</div>`;
 }
 function listChoose(k, t) {
+  lchPeek = null;
   const items = listItems(k), i = items.indexOf(t);
   if (i >= 0) { items.splice(i, 1); if (!listNames(k).includes(t)) (lchOff[k] ||= []).includes(t) || lchOff[k].push(t); }
   else { const names = listNames(k); items.push(t); items.sort((a, b) => (names.indexOf(a) + 1 || 1e3) - (names.indexOf(b) + 1 || 1e3)); }
@@ -708,8 +722,21 @@ function listSet(k, items) { if (listJSON(k)) { ensureMod(); touchSel(k); const 
   ensureMod(); touchSel(k); const before = state[k]; setPref(k, items.join("\n")); afterChange(k, before); requestAnimationFrame(() => document.querySelector(`[data-lin="${k}"]`)?.focus({ preventScroll: true })); }
 const whereOf = x => { const s = sectionOf(x); return s !== section ? ` (${esc(SECTIONS.find(z => z.id === s)?.title || "Miscellaneous")})` : ""; };
 function shortNeed(k) {
-  if (!classicParentsOk(k)) { const b = PREF[k].parents.find(x => x.mode === "not" ? !!state[x.key] : !state[x.key]) || PREF[k].parents[0]; return `Parent setting must be ${stateWord(b.key, b.mode !== "not")}`; }
+  if (!classicParentsOk(k)) { const b = PREF[k].parents.find(x => x.mode === "not" ? !!state[x.key] : !state[x.key]) || PREF[k].parents[0]; return `Needs “${shownTitle(b.key)}” ${stateWord(b.key, b.mode !== "not")}`; } // the setting named, not "Parent setting" (Max, Nov 29)
   if (needsTablet(k)) return "Only on tablets and large screens";
+  // what unlocks it, named (Max, Nov 29: "Parent setting must be enabled" under a theme whose custom colour
+  // needs the choice Custom read as a switch somewhere else)
+  const c = unmetClauses(k)[0], keys = c ? [...new Set([...c.matchAll(/S\("([^"]+)"\)/g)].map(m => m[1]))].filter(x => PREF[x] && inVersion(x)) : [];
+  if (keys.length === 1) {
+    const x = keys[0], vals = [...new Set([...c.matchAll(new RegExp(`S\\("${x}"\\)\\)?\\s*===?\\s*"([^"]*)"`, "g"))].map(m => m[1]))];
+    const ls = vals.map(v => (PREF[x].entries || entriesFor(x) || []).find(e => String(e.value) === v)?.label).filter(Boolean);
+    if (ls.length) return `Needs ${ls.map(l => `“${l}”`).join(" or ")} in ${shownTitle(x)}`;
+    if (PREF[x].type === "boolean") return `Needs ${shownTitle(x)} ${stateWord(x, !new RegExp(`!\\s*\\(?S\\("${x}"`).test(c))}`;
+  } else if (keys.length > 1 && c.includes("||")) {
+    // one value in any of several settings (a Speed swipe zone on the left, right or top): they are marked
+    const ls = [...new Set(keys.flatMap(x => [...c.matchAll(new RegExp(`S\\("${x}"\\)\\)?\\s*===?\\s*"([^"]*)"`, "g"))].map(m => (PREF[x].entries || entriesFor(x) || []).find(e => String(e.value) === m[1])?.label)))];
+    if (ls.length === 1 && ls[0]) return `Needs “${ls[0]}” in one of the marked settings`;
+  }
   return /S\("/.test(String(PREF[k].availability || "")) ? "Parent setting must be enabled" : "Not available with the current settings";
 }
 function needText(k) {
@@ -809,6 +836,66 @@ function choiceDialog(k) {
     list.querySelectorAll(".chopt").forEach(x => x.setAttribute("aria-selected", String(x === b))); tapFeel("tick");
     setTimeout(() => { closeDialog(); ensureMod(); const before = state[k]; setPref(k, coerce(k, b.dataset.chv)); afterChange(k, before); }, 140);
   };
+}
+// ---------- Colour settings (Max, Nov 29: "Translated text color" opened the phone's plain white colour box, and the
+// preview could not be followed while the colour changed). One picker for every colour setting, in the editor's
+// dialog design, grown from the colour pill like every popup. It sits under the preview, which stays in view and
+// undimmed, and every move of a knob is drawn there at once (colorLive, press.js). Its parts follow Morphe's own
+// colour picker: a saturation and brightness square, a hue bar, an opacity bar for the colours Morphe stores with
+// opacity (#AARRGGBB), and the hex value. Cancel, Back or a tap beside it put the colour back.
+const isColor = k => PREF[k] && PREF[k].type === "string" && /color/.test(k) && /^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(String(PREF[k].default ?? ""));
+// #RRGGBB or #AARRGGBB (Android's order) as CSS
+const colCss = v => { const m = /^#([0-9a-f]{2})?([0-9a-f]{6})$/i.exec(String(v || "")); return m ? "#" + m[2] + (m[1] || "") : "#000"; };
+const hsv2rgb = (h, s, v) => { const f = n => { const k = (n + h / 60) % 6; return Math.round(255 * (v - v * s * Math.max(0, Math.min(k, 4 - k, 1)))); }; return [f(5), f(3), f(1)]; };
+function rgb2hsv(r, g, b) {
+  r /= 255; g /= 255; b /= 255; const mx = Math.max(r, g, b), d = mx - Math.min(r, g, b);
+  const h = d ? 60 * (mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4) : 0;
+  return [h, mx ? d / mx : 0, mx];
+}
+const hex2 = n => n.toString(16).padStart(2, "0").toUpperCase();
+function colorPop(k) {
+  const before = state[k], alpha = String(PREF[k].default).length === 9, m = /^#([0-9a-f]{2})?([0-9a-f]{6})$/i.exec(String(V(k) || PREF[k].default));
+  const n = parseInt(m[2], 16), c = { a: m[1] ? parseInt(m[1], 16) : 255 }; [c.h, c.s, c.v] = rgb2hsv(n >> 16, (n >> 8) & 255, n & 255);
+  const hex = () => "#" + (alpha ? hex2(c.a) : "") + hsv2rgb(c.h, c.s, c.v).map(hex2).join("");
+  openDialog(`<h2 id="dlgTitle">${esc(shownTitle(k))}</h2><div class="cpk">
+      <div class="cpsv" data-cp="sv" role="slider" aria-label="Saturation and brightness"><i class="cpknob"></i></div>
+      <div class="cpbar cphue" data-cp="h" role="slider" aria-label="Hue"><i class="cpknob"></i></div>
+      ${alpha ? `<div class="cpbar cpalpha" data-cp="a" role="slider" aria-label="Opacity"><i class="cpknob"></i></div>` : ""}
+      <div class="cprow"><span class="cpsw" title="Before" style="--c:${colCss(before ?? PREF[k].default)}"></span><span class="cpsw now"></span><input class="cphex" id="cpHex" spellcheck="false" autocomplete="off" maxlength="${alpha ? 9 : 7}" aria-label="Hex colour"></div>
+    </div>
+    <div class="acts cpacts"><button class="dbtn primary" id="cpOk">OK</button><button class="dbtn tonal" id="dBack">Cancel</button><button class="dbtn tonal" id="cpDef">Default</button></div>`, { low: true });
+  const box = $("dlgBox"), pk = box.querySelector(".cpk"), hx = $("cpHex");
+  const draw = (typed) => {
+    const [r, g, b] = hsv2rgb(c.h, c.s, c.v), col = `rgb(${r},${g},${b})`;
+    pk.style.setProperty("--hue", `hsl(${c.h},100%,50%)`); pk.style.setProperty("--rgb", col); pk.style.setProperty("--now", `rgba(${r},${g},${b},${(c.a / 255).toFixed(3)})`);
+    pk.style.setProperty("--sx", c.s); pk.style.setProperty("--vy", 1 - c.v); pk.style.setProperty("--hx", c.h / 360); pk.style.setProperty("--ax", c.a / 255);
+    if (!typed) hx.value = hex();
+  };
+  const apply = () => { draw(); colorLive(k, hex(), before); };
+  draw();
+  // knobs: a press anywhere on a square or bar puts its knob there, a drag moves it (the page never scrolls under it)
+  pk.addEventListener("pointerdown", e => {
+    const part = e.target.closest("[data-cp]"); if (!part) return;
+    e.preventDefault(); part.setPointerCapture(e.pointerId); tapFeel("tick");
+    const move = ev => {
+      const r = part.getBoundingClientRect(), x = Math.max(0, Math.min(1, (ev.clientX - r.left) / r.width)), y = Math.max(0, Math.min(1, (ev.clientY - r.top) / r.height)), w = part.dataset.cp;
+      if (w === "sv") { c.s = x; c.v = 1 - y; } else if (w === "h") c.h = Math.min(359.9, x * 360); else c.a = Math.round(x * 255);
+      // a colour that was fully see-through (Border color is by default) becomes visible once it is picked
+      if (w !== "a" && alpha && c.a === 0) c.a = 255;
+      apply();
+    };
+    move(e);
+    part.onpointermove = move; part.onpointerup = part.onpointercancel = () => { part.onpointermove = part.onpointerup = part.onpointercancel = null; };
+  });
+  hx.addEventListener("input", () => {
+    const t = hx.value.trim().replace(/^#?/, "#"), mm = alpha ? /^#([0-9a-f]{2})?([0-9a-f]{6})$/i.exec(t) : /^#()([0-9a-f]{6})$/i.exec(t); if (!mm) return;
+    const nn = parseInt(mm[2], 16); [c.h, c.s, c.v] = rgb2hsv(nn >> 16, (nn >> 8) & 255, nn & 255); if (alpha && mm[1]) c.a = parseInt(mm[1], 16);
+    draw(true); colorLive(k, hex(), before);
+  });
+  dlgOnClose = () => { colorLive(k, before, before, true); };
+  $("dBack").onclick = closeDialog;
+  $("cpDef").onclick = () => { const d = String(PREF[k].default), nn = parseInt(d.slice(-6), 16); [c.h, c.s, c.v] = rgb2hsv(nn >> 16, (nn >> 8) & 255, nn & 255); c.a = d.length === 9 ? parseInt(d.slice(1, 3), 16) : 255; tapFeel("tick"); apply(); };
+  $("cpOk").onclick = () => { dlgOnClose = null; closeDialog(); colorLive(k, hex(), before, true); };
 }
 function importExportDialog() {
   openDialog(`<h2 id="dlgTitle">Import / Export</h2><textarea class="iex" id="iexText" spellcheck="false" autocomplete="off"></textarea>
@@ -1037,6 +1124,9 @@ function resumeSlide() {
 // the title a row shows in the list: shortened in a two-column family, the family's word added to its parent
 function rowTitle(k) {
   if (FAMILY[k]) return AREA_OVER[k] || areaTitle(shownTitle(k), FAMILY[k]);
+  // a sub-setting Morphe titles like the switch it sits under ("Library / You bottom menu filter" twice, once
+  // as "Enable ..."): it holds what the switch filters, so it is called that (Max, Nov 29: titles repeated)
+  const up = DIRECT_PARENT[k]; if (up && !FAMILY[up] && shownTitle(up) === shownTitle(k)) return listNames(k) ? "" : "Filter"; // the toggles under it need no title of their own (Max, Nov 29: remove "Items")
   const pw = DIRECT_PARENT[k] && compactWord(DIRECT_PARENT[k]); if (pw) return dropWord(shownTitle(k), pw);
   const w = compactWord(k); return w ? withWord(shownTitle(k), w) : shownTitle(k);
 }
@@ -1094,7 +1184,25 @@ function rowHTML(k, live) {
 // ("Filter bar") above its own. Rows of one such family that end up next to each other share one card
 // with that title once (Max, Nov 24: five small "Filter bar" titles in a row were redundant). Any family
 // Morphe groups this way gets it (shareCards), wherever its rows land; a lone row keeps its small title.
-const overOf = k => /^(hide|show) in /i.test(title(k)) && PREF[k] && PREF[k].subScreenTitle ? PREF[k].subScreenTitle : "";
+// Rows Morphe tells apart only by the category heading above them ("Hide videos in Home" under Blocklist and
+// again under Warnlist: Max, Nov 29, titles repeated) carry that heading the same way.
+const twinTitled = k => { const p = PREF[k]; return !!p && !!p.categoryTitle && Object.values(PREF).some(q => q !== p && q.subScreen === p.subScreen && q.categoryTitle && q.categoryTitle !== p.categoryTitle && q.title === p.title); };
+// (Shorts' "Hide in Home feed & related videos" sits in Feed > Home, away from the other Shorts places: it says "Shorts")
+const OVER_AWAY = { morphe_hide_shorts_home: "Shorts" };
+// Rows of two Morphe sub-screens with the same title on one editor screen ("Hide Create button" in Navigation bar
+// and again in Toolbar: Max, Nov 29, "I don't understand") carry their sub-screen's title, so each says which bar
+// (compared by the title the row shows, so "Show Search button" and "Hide Search button" count as one; a row
+// whose title already names its sub-screen needs no caption; worked out once per design)
+let subTwins = null, subTwinsOf = "";
+const subTwin = k => {
+  if (!subTwins || subTwinsOf !== design) {
+    subTwinsOf = design; subTwins = new Set(); const by = {};
+    for (const q of Object.keys(PREF)) { const p = PREF[q]; if (!p.subScreen || !p.subScreenTitle || FAMILY[q]) continue; const id = p.screen + "|" + rowTitle(q).toLowerCase(); (by[id] = by[id] || []).push(q); }
+    for (const ks of Object.values(by)) if (new Set(ks.map(q => PREF[q].subScreen)).size > 1) ks.forEach(q => { if (!rowTitle(q).toLowerCase().includes(PREF[q].subScreenTitle.toLowerCase())) subTwins.add(q); });
+  }
+  return subTwins.has(k);
+};
+const overOf = k => OVER_AWAY[k] || (/^(hide|show) in /i.test(title(k)) && PREF[k] && PREF[k].subScreenTitle ? PREF[k].subScreenTitle : twinTitled(k) ? PREF[k].categoryTitle : subTwin(k) ? PREF[k].subScreenTitle : "");
 function shareCards(cards) {
   const keyOf = t => { const r = /^<div class="row[^"]*" data-row="([^"]+)"/.exec(t); return r ? r[1] : null; };
   const out = [];
@@ -1126,6 +1234,22 @@ const LAYOUT = {
     ["Swipe to seek", ["swipe_seek"]],
     ["Entering and leaving fullscreen", ["open_videos_fullscreen", "exit_fullscreen", "force_fullscreen_landscape", "disable_fullscreen_dragged_down_gesture", "disable_fullscreen_pulled_up_gesture", "disable_fullscreen_sliding_down_gesture"]],
     ["Pinch to zoom", ["disable_fullscreen_zoom_gesture", "restore_pinch_to_zoom"]],
+  ],
+  // Feed > Home holds Morphe's whole Feed screen, which lists its switches A to Z (Max, Nov 29: items seemed
+  // to repeat and were grouped poorly): grouped by where each one acts in YouTube, read from Morphe's code
+  feed: [
+    ["Top of the feed", ["hide_youtube_doodles", "hide_latest_videos_button", "disable_auto_feed_refresh", "hide_filter_bar_in_feed", "hide_filter_bar_in_search", "hide_filter_bar_in_related_videos", "hide_filter_bar_in_history", "hide_filter_bar_in_comments"]],
+    ["Videos in the feed", ["feed_card_layout", "hide_video_thumbnail", "hide_seekbar_thumbnail", "feed_watch_later_button", "hide_view_count", "feed_view_count", "hide_upload_time", "hide_video_labels", "restore_original_titles", "hide_live_streams", "open_channel_of_live_avatar", "hide_notify_me_button"]],
+    ["Tapping a video", ["playback_in_feeds", "feed_long_press_menu", "queue_type"]],
+    ["Video menu (⋮)", ["hide_feed_flyout_menu", "ask_summarize_flyout_menu", "feed_download_flyout_button", "ads_channel_whitelist_flyout_menu", "playback_speed_channel_whitelist_flyout_menu"]],
+    ["Shelves and sections", ["hide_shorts_home", "hide_horizontal_shelves", "hide_mix_playlists", "hide_movies_section", "hide_ticket_shelf", "hide_playables", "hide_surveys", "hide_compact_banner"]],
+    ["Community posts", ["hide_community_posts", "hide_post_like_dislike_buttons", "hide_post_comment_button", "hide_post_share_button", "hide_post_comments_preview", "post_buttons_layout", "post_image_download", "post_translate"]],
+    ["Search", ["hide_floating_microphone_button", "hide_search_term_thumbnails", "hide_you_may_like_section", "hide_artist_cards", "hide_album_cards", "hide_channel_buttons", "hide_image_shelf", "hide_web_search_results", "hide_show_more_button", "hide_help_feedback_menu"]],
+    ["Subscriptions and notifications", ["hide_subscribed_channels_bar", "hide_notifications_menu_header", "hide_invite_to_message_card"]],
+    ["You tab", ["hide_account_menu", "hide_handle", "hide_history_shelf", "hide_get_premium_button"]],
+    ["Playlists", ["playlist_long_press_drag", "playlist_wide_drag_handles", "playlist_hide_removal_snackbar", "hide_unavailable_videos_hidden_banner"]],
+    ["Keyword filter", ["hide_keyword_content_home", "hide_keyword_content_subscriptions", "hide_keyword_content_search", "hide_keyword_content_comments", "hide_keyword_content_about_whole_words", "hide_keyword_content_about"]],
+    ["AI channel filter", ["hide_aislist_blocklist_home", "hide_aislist_blocklist_search", "hide_aislist_warnlist_home", "hide_aislist_warnlist_search", "aislist_submit_flyout_menu", "hide_aislist_about", "hide_aislist_attribution"]],
   ],
 };
 function stagePositions() {
@@ -1618,7 +1742,7 @@ function fillPaint(cs) {
 }
 // the same for an element, read without its transitions (a value caught mid-change would land wrong)
 function settledPaint(el) { const keep = el.style.transition; el.style.transition = "none"; const p = fillPaint(getComputedStyle(el)); void el.offsetWidth; el.style.transition = keep; return p; }
-function glideStop(box) { if (box._handoff) { box._handoff.remove(); box._handoff = null; } const g = box._glide; if (g) { box._glide = null; g.anims.forEach(a => a.cancel()); g.layer.remove(); if (g.settle) g.settle.remove(); box.classList.remove("gliding", "glanding"); if (g.to) g.to.classList.remove("glto"); (g.path || []).forEach(c => c.classList.remove("gpath")); } }
+function glideStop(box) { if (box._handoff) { box._handoff.remove(); box._handoff = null; } const g = box._glide; if (g) { box._glide = null; if (g.lensEnd) g.lensEnd(); g.anims.forEach(a => a.cancel()); g.layer.remove(); if (g.settle) g.settle.remove(); box.classList.remove("gliding", "glanding"); if (g.to) g.to.classList.remove("glto"); (g.path || []).forEach(c => c.classList.remove("gpath")); } }
 // o: bg (the new colour), fromBg (the old one, if it differs), rim (the part's box-shadow), paint (fillPaint:
 // its background image), radius (the thumb's corner), z (layer stacking), to (the element landed on, when it
 // has a look of its own while the colour moves), done (called once the colour has landed or the glide was
@@ -1685,6 +1809,33 @@ function glideRun(box, f, t, o) {
     }
   }
   if (!anims.length) { if (o.done) o.done(false); return; }
+  // The glass motion lens (layout.js lensCopyOf, lensInstance): a text-only copy of the control over it bends its
+  // words at the edges of the moving colour, more the faster it moves and not at all once it settles; the
+  // control's own words hide under the copy meanwhile, so no word is drawn twice. Every glide gets it: toggles,
+  // option pills, tabs, the segmented controls (Max, Nov 29 PM: tabs never bent, toggles looked doubled).
+  let lensEnd = null;
+  if (motionLensOK() && !box.closest(".lenscopy") && box.offsetWidth) {
+    const ctr = fr => { let m = 0, sx = 0, sy = 0; fr.forEach(q => { const a = Math.max(0, q.w) * Math.max(0, q.h) * (q.o ?? 1); m += a; sx += a * (q.x + q.w / 2); sy += a * (q.y + q.h / 2); }); return m > 1 ? [sx / m, sy / m] : null; };
+    let c = [f.x + f.w / 2, f.y + f.h / 2]; const cs = frames.map(fr => (c = ctr(fr) || c));
+    const sp = cs.map((q, j) => j ? Math.hypot(q[0] - cs[j - 1][0], q[1] - cs[j - 1][1]) : 0), top = Math.max(1, ...sp);
+    const copy = lensCopyOf(box), inst = lensInstance(copy, lensMap(t.w, t.h, Math.min(o.radius ?? 999, t.w / 2, t.h / 2), LENS_MOTION));
+    box.classList.add("lensing");
+    let k = 0, raf = 0, peaked = false;
+    const step = () => {
+      const a = anims[0], ct = a && a.currentTime; if (ct == null || !copy.isConnected) return;
+      const jf = Math.min(last, ct / STEP), j = Math.floor(jf), u = jf - j, q0 = cs[j], q1 = cs[Math.min(last, j + 1)];
+      const x = q0[0] + (q1[0] - q0[0]) * u, y = q0[1] + (q1[1] - q0[1]) * u, v = sp[Math.min(last, j + 1)] / top;
+      k += (Math.min(1, v * 1.6) - k) * .35; // eased toward the speed: rises with the motion, falls as it settles
+      if (k > .3) peaked = true;
+      // the bend has faded out while the colour still moves: the control's own words come back now, not on the
+      // last frame (filtered words are drawn a shade differently, and swapping them as the colour landed showed
+      // as a jump in the resting toggle)
+      if (peaked && k < .05) { lensEnd(); return; }
+      inst.place(x - t.w / 2, y - t.h / 2); inst.set(k); lensTint(copy); raf = requestAnimationFrame(step);
+    };
+    step();
+    lensEnd = () => { cancelAnimationFrame(raf); inst.remove(); copy.remove(); box.classList.remove("lensing"); lensEnd = null; };
+  }
   // the landing (GLIDE_LAND): it starts once the colour covers its resting place for good, and no earlier
   // than GLIDE_LAND ms before the end. Its first third brings the copy in under the still opaque colour (only
   // an outer shadow of the part shows), the rest fades the moving colour out. A see-through colour keeps the
@@ -1724,12 +1875,13 @@ function glideRun(box, f, t, o) {
   path.forEach(c => c.classList.add("gpath"));
   box.prepend(layer); if (settle) box.prepend(settle); // the copy under the moving colour
   box.classList.add("gliding");
-  const g = box._glide = { layer, settle, anims, done: o.done, path, to: settle && o.to };
+  const g = box._glide = { layer, settle, anims, done: o.done, path, to: settle && o.to, lensEnd: () => lensEnd && lensEnd() };
   // the control's own fill comes back without its transitions (done turns them off for a frame)
   // Nov 24 (Max: the static part popped in at the end, and a glass thumb got its rim back at once): the
   // control's own fill, rim and label colour come back under the landed colour, which then fades out over
   // GLIDE_HANDOFF ms instead of vanishing in one frame
   anims[0].onfinish = () => {
+    if (lensEnd) lensEnd(); // the bend has reached 0 by now: the control's own words (identical) take over
     if (box._glide !== g) return; box._glide = null;
     // Nov 24 round 3: the part's own fill must be in place in this very frame. A finished animation's
     // event runs just before the frame's rAF callbacks, so a "transitions off until the next rAF" in done
@@ -2160,9 +2312,18 @@ function cardPlay(frames, o, done) {
 // taking its place): a question that was asked before a change counts as answered "no" (confirmChange).
 let dlgOnClose = null;
 function dlgLeft() { const f = dlgOnClose; dlgOnClose = null; if (f) f(); }
-function openDialog(html) {
+// o.low: the dialog sits under the preview, which stays in view and undimmed (the colour picker: the colour is
+// followed in the preview while it is picked)
+function openDialog(html, o = {}) {
   dlgLeft();
   const dlg = $("dlg"), box = $("dlgBox"), was = dlg.classList.contains("open");
+  dlg.classList.toggle("low", !!o.low);
+  if (o.low) {
+    // the preview above the list: the dialog under it; the preview beside the list (wide layouts): over the list's column
+    const D = dlg.getBoundingClientRect(), S = $("stick").getBoundingClientRect(), L = $("list").getBoundingClientRect(), k = D.height / (dlg.offsetHeight || 1) || 1, side = L.left >= S.right - 1;
+    dlg.style.setProperty("--dlg-top", side ? "0px" : Math.max(0, Math.round((S.bottom - D.top) / k)) + "px");
+    dlg.style.setProperty("--dlg-left", side ? Math.max(0, Math.round((L.left - D.left) / k)) + "px" : "0px");
+  }
   let r = null;
   if (!was) {
     cardStop();

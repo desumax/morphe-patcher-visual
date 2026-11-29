@@ -140,6 +140,8 @@ addEventListener("pointerdown", e => {
 $("list").addEventListener("click", e => {
   const x = e.target.closest(".lx"); if (x) { listRemove(x.closest("[data-lst]").dataset.lst, Number(x.dataset.lx)); return; }
   const ch = e.target.closest("[data-lch]"); if (ch) { tapFeel("tick"); listChoose(ch.closest("[data-lst]").dataset.lst, ch.dataset.lch); return; }
+  // a tap on a list name (not its toggle) shows where that item sits in the picture, without changing it
+  const nm = e.target.closest(".lchc"); if (nm) { const k = nm.closest("[data-lst]").dataset.lst, name = nm.querySelector("[data-lch]")?.dataset.lch; if (name && SCN[k]) { lchPeek = { k, name, t: performance.now() }; if (selected !== k) select(k, "list"); else playScenario(k); } return; }
   // restoring the default list asks first, so a stray tap can't wipe a list someone built up
   const rs = e.target.closest("[data-lreset]"); if (rs) {
     const k = rs.dataset.lreset, def = listItems(k, defaults[k]), num = listNumeric(k);
@@ -215,6 +217,25 @@ $("list").addEventListener("input", e => {
     if (SCN[k] && t.type === "range") liveScenario(k, JSON.parse(t.dataset.before)); // its comparison follows the slider
   }
 });
+$("list").addEventListener("click", e => { const b = e.target.closest("[data-color]"); if (b && !b.disabled) { e.stopPropagation(); select(b.dataset.color, "list"); colorPop(b.dataset.color); } });
+// A colour while it is picked (colorPop, list.js): saved and drawn at once, like a slider's steps; done: the
+// picker closed (OK, or the colour put back), which saves it for good and settles the preview.
+let colRaf = 0, colNext = null;
+function colorLive(k, v, before, done) {
+  ensureMod(); setPref(k, v);
+  const pill = document.querySelector(`#list [data-color="${CSS.escape(k)}"]`), lab = document.querySelector(`#list [data-val-of="${CSS.escape(k)}"]`);
+  if (pill) pill.style.setProperty("--c", colCss(v)); if (lab) lab.textContent = v;
+  const run = () => {
+    colRaf = 0; const [kk, b] = colNext; colNext = null;
+    // the setting's looping demo waits while the colour is picked, so the colour stays in view (it resumes on close)
+    if (LIVE_HUD[kk] && selected === kk) { if (DEMOS[kk]) stopDemo(); LIVE_HUD[kk](); }
+    else if (SCN[kk]) { selected = kk; liveScenario(kk, b); }
+    else { if (selected !== kk) stopScenario(); selected = kk; renderStage(); highlight(kk, false); if (LIVE_HUD[kk]) LIVE_HUD[kk](); }
+  };
+  colNext = [k, before];
+  if (done) { cancelAnimationFrame(colRaf); colRaf = 0; run(); commit(); if (selected === k && DEMOS[k]) startDemo(k); if (returnTo && !sameVal(before, v)) afterChange(k, before); return; }
+  if (!colRaf) colRaf = requestAnimationFrame(run); // one redraw a frame, however fast the knob moves
+}
 $("list").addEventListener("click", e => { const b = e.target.closest("[data-selbtn]"); if (b && !b.disabled) { select(b.dataset.selbtn, "list"); choiceDialog(b.dataset.selbtn); } });
 $("list").addEventListener("change", e => {
   const t = e.target; const k = t.dataset && t.dataset.set; if (!k) return;
@@ -328,7 +349,7 @@ const wheelFmt = (v, step) => step < 1 ? String(Math.round(v * 100) / 100) : Str
 // what a finger can still place (1.5 px) and what still turns at all (40 px); an open-ended number counts as 0 to 100
 const wheelPx = w => Math.max(1.5, Math.min(40, 9 * 100 / (isFinite(w.n) && w.n > 0 ? w.n : 100)));
 function wheelHTML(k, min, max, step, v, dis) {
-  return `<div class="wheel${dis ? " off" : ""}" data-wheel="${k}" data-min="${min}" data-max="${max}" data-step="${step}" data-pos="${(Number(v) - min) / step}" tabindex="${dis ? -1 : 0}" role="slider" aria-orientation="vertical" aria-label="${esc(shownTitle(k))}" aria-valuenow="${esc(String(v))}"${isFinite(max) ? ` aria-valuemin="${min}" aria-valuemax="${max}"` : ""}><i class="wlens"></i><div class="wtrack">${wheelItems(min, max, step, (Number(v) - min) / step)}</div></div>`;
+  return `<div class="wheel${dis ? " off" : ""}" data-wheel="${k}" data-min="${min}" data-max="${max}" data-step="${step}" data-pos="${(Number(v) - min) / step}" tabindex="${dis ? -1 : 0}" role="slider" aria-orientation="vertical" aria-label="${esc(shownTitle(k))}" aria-valuenow="${esc(String(v))}"${isFinite(max) ? ` aria-valuemin="${min}" aria-valuemax="${max}"` : ""}><i class="wlens"></i><div class="wtrack">${wheelItems(min, max, step, (Number(v) - min) / step)}</div><b class="wmag" aria-hidden="true"><div class="wtrack">${wheelItems(min, max, step, (Number(v) - min) / step)}</div></b></div>`;
 }
 // the values around pos (a fractional index): each placed on the drum (y = R sin a), squeezed and faded
 // toward the top and bottom; the glass design blurs them too
@@ -346,9 +367,31 @@ function wheelItems(min, max, step, pos) {
   return out.join("");
 }
 const wheelOf = el => { const d = el.dataset; return { k: d.wheel, min: Number(d.min), max: Number(d.max), step: Number(d.step), n: isFinite(Number(d.max)) ? Math.round((Number(d.max) - Number(d.min)) / Number(d.step)) : Infinity }; };
+// The wheel's glass motion lens: while the numbers turn, its copy of the drum (.wmag) is bent at the band's
+// edges, more the faster it turns, and the bend dies away within a moment of it stopping, so a resting
+// number is never bent (Max, Nov 29 PM: "it's not supposed to refract when static"). layout.js lensMap/lensInstance.
+function wheelLens(el, pos) {
+  const now = performance.now(), L = el._lens || (el._lens = { pos, t: now, k: 0, raf: 0, inst: null });
+  const dt = Math.max(1, now - L.t), v = Math.abs(pos - L.pos) / dt; L.pos = pos; L.t = now;
+  if (!motionLensOK() || el.classList.contains("off")) return;
+  L.v = Math.min(1, v / .012); // a value every ~80 ms bends fully
+  if (L.raf) return;
+  const band = el.querySelector(":scope > .wlens"), mag = el.querySelector(":scope > .wmag"); if (!band || !mag) return;
+  const tick = () => {
+    if (!el.isConnected) { L.raf = 0; if (L.inst) { L.inst.remove(); L.inst = null; } return; }
+    if (performance.now() - L.t > 40) L.v *= .6; // no turn this frame: the speed falls away
+    L.k += (L.v - L.k) * .3;
+    if (L.k < .02 && L.v < .02) { L.raf = 0; L.k = 0; el.classList.remove("wbend"); if (L.inst) { L.inst.remove(); L.inst = null; } return; }
+    if (!L.inst) { el.classList.add("wbend"); L.inst = lensInstance(mag, lensMap(band.offsetWidth, band.offsetHeight, parseFloat(getComputedStyle(band).borderTopLeftRadius) || 0, LENS_MOTION)); const rb = band.getBoundingClientRect(), rm = mag.getBoundingClientRect(), k = rm.width / (mag.offsetWidth || 1) || 1; L.inst.place((rb.left - rm.left) / k, (rb.top - rm.top) / k); }
+    L.inst.set(L.k); L.raf = requestAnimationFrame(tick);
+  };
+  L.raf = requestAnimationFrame(tick);
+}
 function wheelPaint(el, pos) {
-  const w = wheelOf(el), tr = el.querySelector(".wtrack"); el.dataset.pos = pos;
-  const spans = tr.children, base = Math.round(pos) - WHEEL_SIDE;
+  const w = wheelOf(el); el.dataset.pos = pos; wheelLens(el, pos);
+  const base = Math.round(pos) - WHEEL_SIDE;
+  for (const tr of el.querySelectorAll(".wtrack")) { // the wheel's own track and its glass lens's copy (lensCopy, layout.js)
+  const spans = tr.children;
   for (let j = 0; j < spans.length; j++) {
     const i = base + j, s = spans[j];
     if (i < 0 || i > w.n) { if (!s.classList.contains("gone")) { s.className = "wi gone"; s.removeAttribute("style"); s.textContent = ""; } continue; }
@@ -356,6 +399,7 @@ function wheelPaint(el, pos) {
     if (s.classList.contains("gone")) s.className = "wi";
     if (s.textContent !== it.txt) s.textContent = it.txt;
     s.style.cssText = it.css;
+  }
   }
 }
 // the hidden input takes the value: input while it turns, change once it rests

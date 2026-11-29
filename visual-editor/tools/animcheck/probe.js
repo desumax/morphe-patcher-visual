@@ -46,6 +46,47 @@
     s.seen = getComputedStyle(stick).visibility !== "hidden" && !stick.hidden && Math.min(s.box.b, innerHeight) - Math.max(s.box.t, 0) > 80 && s.box.w > 80;
     S.muts = 0;
     const roots = shown ? [["canvas", canvas]] : [["stage", stage]];
+    // squashed (Max, Nov 29: the artist card's round picture in Artist cards was an oval): a box drawn with
+    // a fixed width and height in px (an avatar, a thumbnail, an icon) laid out at another size, because a
+    // flex row shrank or stretched it. Layout sizes, so a phone's scale or a running animation do not count.
+    s.squashed = [];
+    for (const [, root] of roots) for (const el of root.querySelectorAll('[style*="width:"][style*="height:"]')) {
+      const st = el.style, w = /^([\d.]+)px$/.exec(st.width), h = /^([\d.]+)px$/.exec(st.height);
+      // small boxes only (pictures and icons; a phone or a stage box changes size on purpose), at rest
+      if (!w || !h || +w[1] > 64 || +h[1] > 64 || +w[1] < 4 || +h[1] < 4 || !el.offsetParent || el.closest(".finger, #scFinger")) continue;
+      const cs = getComputedStyle(el); if (cs.display === "inline" || cs.boxSizing !== "border-box" && (parseFloat(cs.paddingLeft) || parseFloat(cs.borderLeftWidth))) continue;
+      if (/width|height|all/.test(cs.transitionProperty) && parseFloat(cs.transitionDuration) > 0 || el.getAnimations().length) continue;
+      if (!el.offsetWidth || !el.offsetHeight) continue; // folded away on purpose (a hidden part collapsing)
+      const dw = Math.abs(el.offsetWidth - Math.round(+w[1])), dh = Math.abs(el.offsetHeight - Math.round(+h[1]));
+      if (dw > 1.5 || dh > 1.5) s.squashed.push(`${el.tagName.toLowerCase()} ${w[1]}x${h[1]} drawn ${el.offsetWidth}x${el.offsetHeight}${(el.textContent || "").trim() ? ` ("${el.textContent.trim().slice(0, 24)}")` : ""}`);
+    }
+    // faded (Max, Nov 29: Push notifications, Autoplay in background, Download post images): what a story shows
+    // (its marked part, a new item, the finger's target) lies in the faded end of a half phone (.crop7), where
+    // the mask dims it. Any part of it past the start of the fade counts (2 px of slack): a third let the push
+    // notifications sit half dimmed (Max, Nov 29 17:11: "still too hidden").
+    s.faded = [];
+    for (const [, root] of roots) for (const dev of root.querySelectorAll(".dev.crop7.port")) {
+      const cut = +dev.dataset.cut || 44, fade = 12, H = dev.clientHeight, top = dev.classList.contains("ctop7"), d = dev.getBoundingClientRect(), k = d.height / (dev.offsetHeight || 1);
+      const edge = top ? d.top + (H - cut - fade + dev.clientTop) * k : d.top + (cut + fade + dev.clientTop) * k;
+      for (const el of dev.querySelectorAll(".tgt7:not(.gone7), .new7, .pd7, .show7")) {
+        const r = el.getBoundingClientRect(); if (r.height < 2 || r.width < 2 || getComputedStyle(el).visibility === "hidden") continue;
+        const over = top ? r.bottom - Math.max(edge, r.top) : Math.min(edge, r.bottom) - r.top;
+        if (over > 2) s.faded.push(`${(el.textContent || el.className).trim().slice(0, 28)}`);
+      }
+    }
+    // overrun (Max, Nov 29 17:11: the push notification cards ran off the phone's right side): a line meant to
+    // end in "…" whose box, or the box holding it, grew wider than the phone, so the phone cut it instead. A
+    // carousel's or chip row's cards running off the edge on purpose stay narrower than the phone.
+    s.overrun = [];
+    for (const [, root] of roots) for (const dev of root.querySelectorAll(".dev")) {
+      const d = dev.getBoundingClientRect(), dw = dev.clientWidth * (d.width / (dev.offsetWidth || 1));
+      for (const el of dev.querySelectorAll("*")) {
+        if (getComputedStyle(el).textOverflow !== "ellipsis") continue;
+        const r = el.getBoundingClientRect(); if (r.width < 1 || r.left >= d.right || r.right <= d.right + 1) continue;
+        const pw = el.parentElement ? el.parentElement.getBoundingClientRect().width : 0;
+        if (r.width > dw || pw > dw) s.overrun.push((el.textContent || "").trim().slice(0, 28));
+      }
+    }
     for (const [rootName, root] of roots) {
       for (const [kind, sel] of TEXT_SEL[rootName]) for (const el of q(sel, root)) {
         const text = txt(el); if (!text) continue;
@@ -232,6 +273,9 @@
       if (Math.abs(a.raw.t - b.raw.t) > 1) add("pair-misaligned", s.t, `the two phones' tops differ by ${Math.abs(a.raw.t - b.raw.t).toFixed(1)}px`, "fail", "tops");
     }
     ss.forEach((s, i) => {
+      for (const d of s.faded || []) add("faded", s.t, `a shown part lies in the phone's faded end: ${d}`, "fail", d);
+      for (const d of s.overrun || []) add("overrun", s.t, `a line meant to end in "…" runs past the phone's edge: ${d}`, "fail", d);
+      for (const d of s.squashed || []) add("squashed", s.t, `a fixed-size box is squashed: ${d}`, "fail", d.replace(/ drawn .*/, ""));
       // clipped text: a pill, label or caption cut by its phone or by the preview box
       for (const it of s.items) {
         if (it.op < .3) continue;

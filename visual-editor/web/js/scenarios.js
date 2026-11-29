@@ -30,13 +30,14 @@ const duo7 = (left, right, sides = [[false, "Off"], [true, "On"]]) => `<div clas
 // The stories are listed here, by setting, not at each story: one list, one place to add or take out.
 // Not for stories that turn the phone with turn() / turnTo() (their slot is sized for the whole phone);
 // rotate() is fine.
-const CROP_CUT = 44, CROP_FADE = 26; // the same lengths as --cut7 and --fade7 in preview.css
+const CROP_CUT = 44, CROP_FADE = 12; // the same lengths as --cut7 and --fade7 in preview.css
 // a story whose phone keeps more of its lower half: a shorter cut (Max, Nov 28: Remove viewer discretion
 // dialog, its messages even lower, under the dialog)
-const CROP_CUT_OF = { morphe_remove_viewer_discretion_dialog: 20 };
+// the same for parts that reached into the fade (Nov 29 17:11, found by the faded rule once it allowed 2 px)
+const CROP_CUT_OF = { morphe_remove_viewer_discretion_dialog: 20, morphe_dearrow_connection_toast: 24, morphe_hide_comments_zero_state: 24, morphe_custom_filter: 38, morphe_override_youtube_music_buttons: 38 };
 const cropCut = dev => (dev && +dev.dataset.cut) || CROP_CUT;
 const CROP7 = {};
-("hide_album_cards hide_artist_cards hide_channel_buttons hide_get_premium_button hide_handle hide_help_feedback_menu "
+("hide_artist_cards hide_channel_buttons hide_get_premium_button hide_handle hide_help_feedback_menu "
   + "hide_history_shelf hide_image_shelf hide_invite_to_message_card hide_notifications_menu_header hide_latest_videos_button "
   + "hide_notify_me_button hide_search_term_thumbnails hide_show_more_button hide_subscribed_channels_bar "
   + "hide_subscribed_channels_bar_names hide_unavailable_videos_hidden_banner hide_web_search_results hide_you_may_like_section "
@@ -48,7 +49,7 @@ const CROP7 = {};
   + "fix_status_bar_layout spoof_app_version theme_color_change_foreground custom_filter bypass_ambient_mode_restrictions "
   + "enhanced_ambient_mode_dim_while_scrolling fix_transcript minimal_comments_button sanitize_comments_highlighted_search_links "
   + "hide_shorts_channel hide_shorts_history hide_shorts_notifications hide_shorts_search hide_shorts_subscriptions "
-  + "hide_shorts_live_preview shorts_autoplay_background shorts_disable_background_playback shorts_remember_playback_speed "
+  + "hide_shorts_live_preview shorts_disable_background_playback shorts_remember_playback_speed "
   + "skip_live_shorts autoplay_control disable_playlist_autoplay do_not_remember_loop_video "
   + "seek_notification_media_prev_next force_original_audio remember_live_stream_position video_delay_bluetooth_only "
   + "disable_playback_speed_music shorts_quality_default_mobile shorts_quality_default_wifi remember_playback_speed_last_selected "
@@ -401,6 +402,10 @@ const atNow = (ms, f, side) => clock.after("steps", ms * scStretch, () => { cons
 const LEAD_MS = 60; // Max, Nov 24: no delays anywhere, a story starts as its button is pressed
 let scCollect = null;
 const at = (ms, f) => { if (scCollect) { scCollect.push([ms, f, scSide]); return; } return atNow(ms, f, scSide); };
+// A wait that is the story itself (a button that stays up a while, then hides): at(0, KEEP) starts the clock
+// at once, so the lead-in trim above keeps the wait (Auto hide skip button hid at once: its only step was the
+// hide, so the 2.8 s before it counted as idle lead-in; Max, Nov 29)
+const KEEP = () => {};
 // steps due at the same moment (the two phones' turns, say) run in one timer, in the order they were
 // written, so their layout work is done once for both (see fitDevSoon)
 function startCollected(list) {
@@ -496,20 +501,19 @@ scen("seekbar", "disable_haptic_feedback_zoom", haptic("Pinch to zoom snaps to f
   at(2000, () => { f.classList.remove("show"); f2.classList.remove("show"); });
 } }));
 
+// SwipeControlsOverlayLayout.onEnterSwipeSession: one buzz when a swipe starts, from the hold that engages it
+// (PressToSwipeController.onLongPress, "Press to swipe"); the level steps themselves never buzz
+// the level bar starts right of the buzz pill (left 7, 26 wide), so the two never overlap (Max, Nov 29)
 scen("fullscreen", "swipe_haptic_feedback", (box, on) => {
   box.innerHTML = device("land", `${miniVideo(6)}`);
   const dev = box.querySelector(".dev"), f = box.querySelector("#scFinger"); const W = dev.clientWidth, H = dev.clientHeight;
-  // the volume level fills one step at a time; with ticks on, each step keeps a small buzz mark, so the
-  // two phones still differ when the swipe is over (no white line here, Max, Nov 20)
-  dev.insertAdjacentHTML("beforeend", `<div class="lvl7" style="position:absolute;left:8px;top:18%;bottom:18%;width:6px;display:grid;grid-template-rows:repeat(4,1fr);gap:2px">${[3, 2, 1, 0].map(i => `<i data-s="${i}" style="position:relative;border-radius:2px;background:#ffffff33;transition:background .15s"></i>`).join("")}</div>`);
-  at(100, () => fingerTo(f, W * .82, H * .8)); at(300, () => fingerTo(f, W * .82, H * .2, 1400));
-  [500, 800, 1100, 1400].forEach((t, i) => at(t, () => {
-    const seg = dev.querySelector(`.lvl7 [data-s="${i}"]`); seg.style.background = "#fff";
-    if (on) seg.insertAdjacentHTML("beforeend", `<span style="position:absolute;left:10px;top:50%;transform:translateY(-50%);display:flex">${ico7("vibration", 10, "#4caf50")}</span>`);
-    buzz(dev, on);
-  }));
-  at(1900, () => f.classList.remove("show"));
-  return on ? "Swiping volume or brightness: a tick at each step" : "Swiping volume or brightness: no ticks";
+  dev.insertAdjacentHTML("beforeend", `<div class="lvl7" style="position:absolute;left:40px;top:18%;bottom:18%;width:6px;display:grid;grid-template-rows:repeat(4,1fr);gap:2px;opacity:0;transition:opacity .2s">${[3, 2, 1, 0].map(i => `<i data-s="${i}" style="position:relative;border-radius:2px;background:#ffffff33;transition:background .15s"></i>`).join("")}</div>`);
+  at(100, () => { fingerTo(f, W * .82, H * .8); f.classList.add("hold"); });
+  at(700, () => { buzz(dev, on); dev.querySelector(".lvl7").style.opacity = 1; });
+  at(900, () => { f.classList.remove("hold"); fingerTo(f, W * .82, H * .2, 1200); });
+  [1100, 1400, 1700, 2000].forEach((t, i) => at(t, () => { dev.querySelector(`.lvl7 [data-s="${i}"]`).style.background = "#fff"; }));
+  at(2300, () => f.classList.remove("show"));
+  return "";
 });
 // Where a component really sits in the live preview, as fractions of its video frame, so a
 // scenario draws its button in the same place. Measured before the canvas covers the stage;
@@ -578,21 +582,28 @@ scen("shorts", "shorts_autoplay", (box, on) => {
   at(1100, () => { mp.style.transition = "none"; mp.style.width = "0%"; if (on) dev.querySelector(".sh").style.transform = "translateY(-50%)"; else dev.insertAdjacentHTML("beforeend", `<div class="toastin" style="top:40%">⟲ Repeats</div>`); });
   return on ? "When a Short ends, the next one starts" : "When a Short ends, it repeats";
 });
+// DisableDoubleTapActionsPatch: the TWO-finger double tap skips to the next chapter; disabled, it seeks by the
+// double tap length like a one-finger double tap
 scen("seekbar", "disable_chapter_skip_double_tap", (box, disabled) => {
   box.innerHTML = device("land", `${miniVideo(3)}${miniSeek(30, [45, 70])}`);
   const dev = box.querySelector(".dev"), f = box.querySelector("#scFinger"); const W = dev.clientWidth, H = dev.clientHeight;
-  at(100, () => fingerTo(f, W * .8, H * .45)); at(350, () => tapF(f)); at(550, () => tapF(f));
+  const f2 = f.cloneNode(true); f2.removeAttribute("id"); dev.appendChild(f2);
+  // one finger on each side of the screen (Max, Nov 29), each tapping twice
+  at(100, () => { fingerTo(f, W * .14, H * .46); fingerTo(f2, W * .86, H * .46); });
+  at(350, () => { tapF(f); tapF(f2); }); at(550, () => { tapF(f); tapF(f2); });
   at(700, () => { dev.querySelector(".mp").style.width = disabled ? "35%" : "45%"; dev.insertAdjacentHTML("beforeend", `<div class="toastin" style="top:8px">${disabled ? "+10 seconds" : "Next chapter ▸"}</div>`); });
-  return disabled ? "Double-tap skips 10 seconds" : "Double-tap can jump to the next chapter (stock)";
+  at(1500, () => { f.classList.remove("show"); f2.classList.remove("show"); });
+  return "";
 });
+// CustomPlaybackSpeedPatch: 0 turns tap and hold speed off (the hold does nothing)
 scen("seekbar", "speed_tap_and_hold", (box, v) => {
   box.innerHTML = device("land", `${miniVideo(4)}${miniSeek(30)}`);
-  const dev = box.querySelector(".dev"), f = box.querySelector("#scFinger"); const W = dev.clientWidth, H = dev.clientHeight;
+  const dev = box.querySelector(".dev"), f = box.querySelector("#scFinger"); const W = dev.clientWidth, H = dev.clientHeight, sp = Number(v) || 0;
   at(150, () => { fingerTo(f, W * .5, H * .45); f.classList.add("hold"); });
   // both sides hold for the same time, so the faster speed covers proportionally more of the video
-  at(600, () => { dev.querySelector(".mp").style.transition = `width ${1.4 * scStretch}s linear`; dev.querySelector(".mp").style.width = Math.min(95, 30 + 11 * v) + "%"; dev.insertAdjacentHTML("beforeend", `<div class="toastin" style="top:8px">${v}x ▸▸</div>`); });
+  at(600, () => { const mp = dev.querySelector(".mp"); mp.style.transition = `width ${1.4 * scStretch}s linear`; mp.style.width = (sp ? Math.min(95, 30 + 11 * sp) : 41) + "%"; if (sp) dev.insertAdjacentHTML("beforeend", `<div class="toastin" style="top:8px">${sp}x ▸▸</div>`); });
   at(2000, () => f.classList.remove("hold"));
-  return `Hold the video: plays at ${v}x`;
+  return "";
 });
 
 // ------------------------------------------------------------------ YouTube version model
@@ -880,11 +891,11 @@ scen("sponsorblock", "sb_toast_on_skip", (box, on) => {
   return on ? "The segment is skipped and a notice appears" : "The segment is skipped silently";
 });
 scen("sponsorblock", "sb_auto_hide_skip_button", (box, on) => {
-  situation("Inside a segment");
   box.innerHTML = device("land", `${miniVideo(2)}<div class="sk" style="position:absolute;right:8px;bottom:22px;font-size:9px;background:rgba(0,0,0,.75);border:1px solid #666;border-radius:9px;padding:2px 7px;transition:opacity .4s">Skip sponsor ▸</div>`);
   const sk = box.querySelector(".sk");
-  if (on) at(1600, () => { sk.style.opacity = "0"; setFoot("The button fades after the set duration"); });
-  return on ? "The Skip button shows, then fades" : "The Skip button stays for the whole segment";
+  // Morphe hides it after the set time (FOUR_SECONDS by default): it stays up a while on both phones first
+  at(0, KEEP); if (on) at(2800, () => { sk.style.opacity = "0"; });
+  return "";
 });
 
 // ------------------------------------------------------------------ fullscreen gestures (scenarios)
@@ -1272,12 +1283,13 @@ SCENES.shorts = (base => () => {
   // YouTube lays over a paused Short (Google Lens search, Remix); it shows only while paused, so its demo
   // pauses the Short. 'Save music' (bookmark icon), 'New posts' (box pencil) and Upcoming (bell) are
   // suggested actions ("suggested_action"): pills in the row above the channel, like Shop or Use sound.
-  // The gesture hint is the "Swipe up" tip YouTube inflates over the first Shorts (a ViewStub).
+  // The gesture hints are the hold-for-2x tips YouTube inflates over a Short (ViewStubs reel_speedmaster_edu and
+  // speedmaster_indicator_chip, ShortsFilter.hideGestureHints, YouTube 21.17+), not a "Swipe up" tip.
   const chip = (k, icon, t) => C(k, `<span class="chip" style="height:26px;font-size:11.5px;background:rgba(0,0,0,.5)">${icon ? I(icon) + " " : ""}${t}</span>`);
   const paused = C("hide_shorts_paused_overlay_buttons", `<div style="display:flex;gap:10px">${[["search", "Search"], ["remix", "Remix"]].map(([ic, t]) => `<span class="chip" style="height:30px;background:rgba(0,0,0,.55)">${I(ic)} ${t}</span>`).join("")}</div>`, { style: "position:absolute;left:50%;top:39%;translate:-50% 0;z-index:3" });
   const top = `<div style="position:absolute;left:10px;top:8px;display:flex;gap:6px;align-items:center">
     ${C("hide_shorts_auto_dubbed_label", `<span class="chip" style="height:22px;font-size:10.5px;background:rgba(0,0,0,.5)">Auto-dubbed</span>`, { tag: "span" })}</div>`;
-  const hint = C("hide_shorts_gesture_hints", `<div class="toastin shint7" style="position:static;transform:none"><span class="sharrow7">${I("up")}</span>Swipe up for more</div>`, { style: "position:absolute;left:50%;top:16%;translate:-50% 0;z-index:3" });
+  const hint = C("hide_shorts_gesture_hints", `<div class="toastin shint7" style="position:static;transform:none">${I("speed")}Press and hold for 2x speed</div>`, { style: "position:absolute;left:50%;top:16%;translate:-50% 0;z-index:3" });
   const sugg = chip("hide_shorts_save_sound_button", "bookmark", "Save music") + chip("hide_shorts_new_posts_button", "pencil", "New posts") + chip("hide_shorts_upcoming_button", "bell", "Upcoming");
   html = html.replace(/(<div style="display:flex;flex-wrap:wrap;gap:6px">)/, `$1${sugg}`);
   return html.replace('<div id="heart"', paused + top + hint + '<div id="heart"');
@@ -1363,13 +1375,31 @@ scen("nav", "disable_auto_hide_navigation_bar", (box, on) => {
   at(300, () => { box.querySelector(".feedscroll").style.transform = "translateY(-90px)"; if (!on) box.querySelector(".nb").style.transform = "translateY(100%)"; });
   return on ? "The navigation bar stays while scrolling" : "The navigation bar slides away while scrolling";
 });
+// NavigationBarPatch.useAnimatedNavigationButtons turns on YouTube's own flag 45680008 ("animated navigation
+// tabs"; summary: animates transitions when switching between tabs). Morphe draws nothing itself: On, YouTube
+// plays its tab switch, the tapped icon springs into its filled form with a soft ring and the new page eases
+// in; Off, the icon and page swap on the spot. Max (Nov 29): the two sides looked the same, so both changes
+// are drawn big enough to see (icon pop, ring, page slide) and Off swaps in a single frame.
 scen("nav", "navigation_bar_animations", (box, on) => {
-  situation("Switching tabs");
-  box.innerHTML = device("port", `<div class="pg" style="position:absolute;inset:0 0 16px 0;background:${ART[1]};transition:${on ? "opacity .4s, transform .4s" : "none"}"></div>${nav7()}`); // the bar shows its tab icons (Max, Nov 20)
-  const dev = box.querySelector(".dev"), f = box.querySelector("#scFinger"), pg = box.querySelector(".pg"); const W = dev.clientWidth, H = dev.clientHeight;
-  at(150, () => fingerTo(f, W * .3, H - 8)); at(400, () => tapF(f)); // onto the Shorts tab (the tap had slipped into the comment)
-  at(450, () => { if (on) { pg.style.opacity = "0"; pg.style.transform = "translateX(-12px)"; later(() => { pg.style.transition = "none"; pg.style.background = ART[5]; pg.style.transform = "translateX(12px)"; void pg.offsetWidth; pg.style.transition = "opacity .4s, transform .4s"; pg.style.opacity = "1"; pg.style.transform = "none"; }, 400); } else pg.style.background = ART[5]; });
-  return on ? "The new tab slides and fades in" : "The new tab appears instantly";
+  const feed = [0, 1, 2].map(i => `<div style="height:38px;margin:5px;background:${ART[i]};border-radius:4px"></div>`).join("");
+  box.innerHTML = device("port", `<div class="pg" style="position:absolute;inset:0 0 16px 0;background:#0f0f0f;overflow:hidden">${feed}</div>`
+    + `<div class="pg2" style="position:absolute;inset:0 0 16px 0;background:${ART[5]};opacity:0"></div>` + nav7());
+  const dev = box.querySelector(".dev"), f = box.querySelector("#scFinger"), pg2 = box.querySelector(".pg2"); const W = dev.clientWidth, H = dev.clientHeight;
+  const bar = [...dev.querySelectorAll("div")].find(d => d.style.height === "16px" && d.style.bottom === "0px"), icons = bar ? [...bar.children] : [], home = icons[0], sh = icons[1];
+  if (home) home.style.opacity = 1; if (sh) sh.style.opacity = .55;
+  at(150, () => fingerTo(f, W * .3, H - 8)); at(400, () => tapF(f));
+  at(450, () => {
+    if (!sh) return;
+    if (!on) { pg2.style.opacity = 1; home.style.opacity = .55; sh.style.opacity = 1; return; }
+    pg2.style.transform = "translateY(14px)"; void pg2.offsetWidth;
+    pg2.style.transition = "opacity .32s var(--ease), transform .38s var(--spring)"; pg2.style.opacity = 1; pg2.style.transform = "none";
+    home.style.transition = "opacity .25s"; home.style.opacity = .55;
+    const r = sh.getBoundingClientRect(), d = dev.getBoundingClientRect(), k = devScale(dev);
+    dev.insertAdjacentHTML("beforeend", `<i class="nr7" style="position:absolute;left:${(r.left + r.width / 2 - d.left) / k - 9}px;top:${(r.top + r.height / 2 - d.top) / k - 9}px;width:18px;height:18px;border-radius:50%;background:#ffffff40;scale:.2;opacity:1;transition:scale .4s var(--ease),opacity .4s"></i>`);
+    const ring = dev.querySelector(".nr7"); void ring.offsetWidth; ring.style.scale = "1.4"; ring.style.opacity = "0";
+    sh.animate([{ transform: "scale(.6)", opacity: .55 }, { transform: "scale(1.5) rotate(-10deg)", opacity: 1, offset: .45 }, { transform: "scale(1)", opacity: 1 }], { duration: 420, easing: "ease-out", fill: "forwards" });
+  });
+  return "";
 });
 // four plays per loop instead of two (Max, Nov 25): a body under SC_TOTAL / (4 x 1.45), the story itself
 // ends by 1250 ms, so each play is slowed only to fit its slot (stretch 1.3)
@@ -1430,13 +1460,23 @@ scen("miniplayer", "miniplayer_disable_horizontal_reposition", (box, on) => {
   at(1850, () => { t.f.classList.remove("show"); const v = t.dev.querySelector(".dv-video"); if (v) v.style.background = ART[5]; if (!on) t.back(); toast7(t.dev, on ? "Stays tucked at the edge" : "Back in its corner", "30%"); });
   return on ? "It stays tucked away while you move around" : "It pops back out to its corner (stock)";
 });
+// MinimalMiniplayerPatch: only the minimal bar miniplayer (a full-width strip over the navigation bar); a swipe up
+// opens the full player when on, and moves the bar to the top of the screen when off
 scen("miniplayer", "miniplayer_swipe_up_expand", (box, on) => {
-  situation("Swiping the miniplayer up");
-  box.innerHTML = device("port", miniDev());
-  const dev = box.querySelector(".dev"), f = box.querySelector("#scFinger"), m = box.querySelector(".mp2"); const W = dev.clientWidth, H = dev.clientHeight;
-  at(150, () => fingerTo(f, W - 26, H - 31)); at(400, () => fingerTo(f, W - 26, H * .3, 500));
-  at(800, () => { if (on) { m.style.right = "0"; m.style.bottom = (H * .66) + "px"; m.style.width = W + "px"; m.style.height = (H * .34) + "px"; m.style.borderRadius = "0"; } else { m.style.bottom = (H - 40) + "px"; } });
-  return on ? "Swipe up opens the full player" : "Swipe up moves the miniplayer to the top";
+  box.innerHTML = device("port", pageRows(feed7(big7(3, "Building a tiny cabin") + row7(4, "Night train to Bodø"))) + `<div class="mb7" style="position:absolute;left:0;right:0;bottom:16px;height:18px;background:#212121;display:flex;gap:4px;align-items:center;padding:0 4px;transition:all .45s var(--ease);z-index:3"><div class="mbv7" style="width:28px;height:14px;border-radius:2px;background:${ART[3]};flex:none;transition:all .45s var(--ease)"></div><span style="flex:1;min-width:0;font-size:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Lo-fi beats</span>${ico7("pause", 8)}${ico7("close", 8)}</div>` + nav7());
+  const dev = box.querySelector(".dev"), f = box.querySelector("#scFinger"), m = dev.querySelector(".mb7"), v = dev.querySelector(".mbv7"); const W = dev.clientWidth, H = dev.clientHeight;
+  at(150, () => fingerTo(f, W * .5, H - 25)); at(400, () => fingerTo(f, W * .5, H * .3, 500));
+  // the opened player is a whole watch page: title, channel row with Subscribe, action pills, the next videos
+  // (Max, Nov 29: the space under the video was an empty grey block)
+  const pill = t => `<span style="flex:none;padding:2px 5px;border-radius:7px;background:#272727;font-size:5.5px">${t}</span>`;
+  m.insertAdjacentHTML("beforeend", `<div class="wp7" style="position:absolute;left:0;right:0;top:${W * 9 / 16}px;padding:4px 5px;display:flex;flex-direction:column;gap:4px;opacity:0;transition:opacity .35s var(--ease) .2s">`
+    + `<div style="font-size:7px;font-weight:600;line-height:1.2">Lo-fi beats to build a cabin to</div><div style="font-size:5.5px;color:#aaa">1.2M views · 3 days ago</div>`
+    + `<div style="display:flex;gap:4px;align-items:center"><span style="width:12px;height:12px;border-radius:50%;background:${AV[2]};flex:none"></span><span style="font-size:6px;flex:1">Fjord Radio</span><span style="padding:2px 5px;border-radius:7px;background:#f1f1f1;color:#000;font-size:5.5px">Subscribe</span></div>`
+    + `<div style="display:flex;gap:3px;overflow:hidden">${pill("👍 48K")}${pill("Share")}${pill("Save")}${pill("Clip")}</div>`
+    + `<div style="height:22px;border-radius:4px;background:#272727;padding:3px 4px;font-size:5.5px;color:#aaa">Comments 312</div>`
+    + row7(4, "Night train to Bodø") + row7(5, "Rain on a tin roof") + `</div>`);
+  at(800, () => { f.classList.remove("show"); if (on) { m.style.bottom = "0"; m.style.height = H + "px"; m.style.alignItems = "start"; m.style.padding = "0"; m.style.background = "#0f0f0f"; [...m.children].forEach(c => { if (c !== v && !c.classList.contains("wp7")) c.style.display = "none"; }); m.querySelector(".wp7").style.opacity = 1; v.style.width = W + "px"; v.style.height = (W * 9 / 16) + "px"; v.style.borderRadius = "0"; } else m.style.bottom = (H - 30) + "px"; });
+  return "";
 });
 
 // ------------------------------------------------------------------ player: rolling numbers, exit fullscreen
@@ -1581,20 +1621,28 @@ SCENES.look = () => {
 def("look", "vis", "hide_status_bar");
 def("look", "style", "theme_color_dark theme_color_dark_custom theme_color_light theme_color_light_custom custom_font_type searchbar_type gradient_loading_screen");
 
+// The page in both of YouTube's themes side by side, each with its snackbar, so the two colours and the shape are
+// always in view (Max, Nov 29: the page turning light only while the light colour was picked was confusing).
+// SnackbarPatch: stock YouTube draws a snackbar in the opposite theme's colours (light on the dark page, dark on
+// the light one); Custom snackbar uses the dark theme colour on the dark page and the light one on the light page,
+// with black or white text, whichever reads better, and the corner radius and border below.
 SCENES.snackbar = () => {
   const custom = !!V("morphe_custom_snackbar_theme");
-  const bg = custom ? String(V("morphe_custom_snackbar_color_dark") || "#212121") : "#212121";
   const r = custom ? Number(V("morphe_custom_snackbar_corner_radius")) || 0 : 8;
   const stroke = custom ? String(V("morphe_custom_snackbar_stroke_color") || "#00000000") : "#00000000";
   const hex8 = h => { const m = /^#(..)(......)$/.exec(h); return m ? `#${m[2]}${m[1]}` : h; };
-  return `<div style="background:#0f0f0f;height:300px;position:relative;overflow:hidden">
-    ${thumb(0, "border-radius:0")}
-    <div style="display:flex;gap:10px;padding:10px 12px">${av(0, 32)}<div><div class="t1">${esc(VIDEOS[0].t)}</div><div class="t2">${VIDEOS[0].c}</div></div></div>
-    ${C("hide_snackbar", `<div style="display:flex;align-items:center;gap:10px;padding:12px 14px;background:${hex8(bg)};border-radius:${r}px;border:1px solid ${hex8(stroke)};box-shadow:0 4px 12px rgba(0,0,0,.5);font-size:13px">Saved to Watch later<span style="margin-left:auto;color:#3ea6ff;font-weight:500">Change</span></div>`, { style: "position:absolute;left:12px;right:12px;bottom:14px", also: "custom_snackbar_theme" })}
-  </div>`;
+  const panel = lite => {
+    const bg = custom ? String(V(lite ? "morphe_custom_snackbar_color_light" : "morphe_custom_snackbar_color_dark") || (lite ? "#F1F1F1" : "#212121")) : lite ? "#212121" : "#F1F1F1";
+    return `<div style="flex:1;min-width:0;position:relative;overflow:hidden;background:${lite ? "#fff;color:#0f0f0f" : "#0f0f0f"}">
+      ${thumb(0, "border-radius:0")}
+      <div style="display:flex;gap:7px;padding:8px 8px">${av(0, 22)}<div style="min-width:0"><div class="t1" style="font-size:11px;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${esc(VIDEOS[0].t)}</div><div class="t2" style="font-size:10px${lite ? ";color:#606060" : ""}">${VIDEOS[0].c}</div></div></div>
+      ${C("hide_snackbar", `<div style="display:flex;align-items:center;gap:6px;padding:9px 9px;background:${hex8(bg)};color:${inkOn(hex8(bg).slice(0, 7))};border-radius:${r}px;border:1px solid ${hex8(stroke)};box-shadow:0 4px 12px rgba(0,0,0,${lite ? .18 : .5});font-size:10.5px;white-space:nowrap">Saved to Watch later<span style="margin-left:auto;color:#3ea6ff;font-weight:500">Change</span></div>`, { style: "position:absolute;left:6px;right:6px;bottom:12px", also: "custom_snackbar_theme" })}
+    </div>`;
+  };
+  return `<div style="display:flex;height:300px;position:relative;overflow:hidden">${panel(false)}${panel(true)}</div>`;
 };
 def("snackbar", "vis", "hide_snackbar");
-def("snackbar", "style", "custom_snackbar_theme custom_snackbar_color_dark custom_snackbar_corner_radius custom_snackbar_stroke_color");
+def("snackbar", "style", "custom_snackbar_theme custom_snackbar_color_dark custom_snackbar_color_light custom_snackbar_corner_radius custom_snackbar_stroke_color");
 
 
 // ------------------------------------------------------------------ section order with the new ones
@@ -1631,8 +1679,8 @@ const FOOT_OFF = new Set([
 ]);
 let askOnly = false; // drawing only the default side while the other waits for a choice
 const SCN_NO_FLASH = new Set(["morphe_disable_drc_audio", "morphe_post_buttons_layout", "morphe_enhanced_ambient_mode_smoothing", "morphe_enhanced_ambient_mode_dim_duration"]); // its differences are the whole text card: no blue flash (Max, Nov 23)
-const SCN_SELF_DUO = new Set(["morphe_disable_player_popup_panels", "morphe_playback_buffer_size", "morphe_skip_silence_minimum_pause", "morphe_hide_account_menu_filter_strings", "morphe_hide_comments_carousel_filter_strings"]); // one phone that tells all values itself (a text: what it holds now)
-const DUO_OTHER = { morphe_speed_tap_and_hold: 4, morphe_quick_actions_top_margin: 24, morphe_niconico_comments_max_length: 30, morphe_enhanced_ambient_mode_smoothing: 15, morphe_enhanced_ambient_mode_dim_duration: 0 };
+const SCN_SELF_DUO = new Set(["morphe_disable_player_popup_panels", "morphe_playback_buffer_size", "morphe_skip_silence_minimum_pause", "morphe_hide_account_menu_filter_strings", "morphe_hide_feed_flyout_menu_filter_strings", "morphe_hide_comments_carousel_filter_strings"]); // one phone that tells all values itself (a text: what it holds now)
+const DUO_OTHER = { morphe_live_chat_translate_color: "#FACC15", morphe_speed_tap_and_hold: 4, morphe_quick_actions_top_margin: 24, morphe_niconico_comments_max_length: 30, morphe_enhanced_ambient_mode_smoothing: 15, morphe_enhanced_ambient_mode_dim_duration: 0 };
 const DUO_UNIT = { morphe_quick_actions_top_margin: " dp", morphe_niconico_comments_max_length: " characters", morphe_enhanced_ambient_mode_smoothing: " s", morphe_enhanced_ambient_mode_dim_duration: " s" }; // the slider's unit on its Off / On labels
 // a slider Morphe shows divided (Light smoothing: 0 to 30 stored, 0.0 to 3.0 s shown, its SeekBarConfig divisor)
 const duoShown = (k, v) => { const dv = DUO_UNIT[k] && PREF[k].range && PREF[k].range.divisor; return dv > 1 && isFinite(Number(v)) ? String(Number(v) / dv) : String(v); };
