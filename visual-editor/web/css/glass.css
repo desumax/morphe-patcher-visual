@@ -185,18 +185,15 @@ html:not(.touchwait) .theme-glass .group > .row:active, html:not(.touchwait) .th
 .theme-glass .tut .tlist.sel { background-color: rgba(150,195,255,.18); }
 /* ---------- end of Glass ---------- */
 
-/* The lens over a toggle's words and a wheel's numbers (Max, Nov 29 PM): its own copy of them, bent by a plain
-   filter (--lens7 from liquidSync, the map the size of the thumb or band); shown only while it has a lens.
-   The toggle's copy moves with the thumb and its words move back the same amount, so they stay in place. */
-.lz7, .wmag { display: none; }
-.theme-glass .lt7 > .lz7 { display: block; opacity: 0; font-weight: inherit; position: absolute; z-index: 1; top: 2px; bottom: 2px; left: 2px; width: calc(50% - 2px); border-radius: 999px; overflow: hidden; pointer-events: none;
-  filter: var(--lens7, none); }
-.theme-glass .lt7 > .lz7 { will-change: opacity, transform; } /* it moves and shows only with the glide (glideRun): a transition of its own ran on past the glide's end and jumped */
-/* laid out all along at opacity 0, so a toggle redrawn by its tap glides its lens from the first frame; the glide's
-   own animation shows it on the way and melts it over the landing */
-.theme-glass .lt7[data-at="r"] > .lz7 { transform: translateX(100%); }
-.theme-glass .lz7 > .lzi { font-weight: inherit; position: absolute; top: -2px; bottom: -2px; left: -2px; width: calc(200% + 4px); padding: 2px; box-sizing: border-box; display: grid; grid-template-columns: 1fr 1fr; }
-.theme-glass .lt7[data-at="r"] > .lz7 > .lzi { transform: translateX(calc((-100% + 4px) / 2)); }
-.theme-glass .wheel > .wmag { display: block; opacity: 0; font-weight: inherit; position: absolute; left: 4px; right: 4px; top: 50%; height: 22px; translate: 0 -50%; border-radius: 8px; overflow: hidden; pointer-events: none; z-index: 2; filter: var(--lens7, none); }
-.theme-glass .wheel[style*="--lens7"] > .wmag { opacity: 1; }
-.theme-glass .wheel > .wmag > .wtrack { left: -4px; right: -4px; }
+/* The glass motion lens (layout.js lensCopyOf / lensInstance, list.js glideRun, press.js wheelLens): a text-only
+   copy of a control over it, bent by a filter whose strength follows the speed; the control's own words hide
+   under it meanwhile (.lensing), so no word is ever drawn twice, and at rest there is no copy and no bend. */
+.lenscopy { -webkit-text-fill-color: currentColor !important; position: absolute !important; margin: 0 !important; z-index: 3; pointer-events: none; transition: none !important; animation: none !important; background: transparent !important; border-color: transparent !important; box-shadow: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+.lenscopy *, .lenscopy *::before, .lenscopy *::after { -webkit-text-fill-color: currentColor !important; transition: none !important; animation: none !important; background: transparent !important; border-color: transparent !important; box-shadow: none !important; outline: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+.lenscopy::before, .lenscopy::after { visibility: hidden !important; }
+.lensing, .lensing *:not(glide-layer):not(glide-layer *) { -webkit-text-fill-color: transparent !important; } /* hidden, while its colour still eases for the copy to follow */
+.lensing svg, .lensing img { opacity: 0 !important; }
+/* a wheel: its own numbers hide while its copy (.wmag, the whole drum, painted by wheelPaint) bends */
+.wmag { display: none; }
+.theme-glass .wheel.wbend > .wmag { display: block; font-weight: inherit; position: absolute; inset: 0; pointer-events: none; z-index: 2; }
+.theme-glass .wheel.wbend > .wtrack { visibility: hidden; }

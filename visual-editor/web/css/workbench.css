@@ -128,7 +128,7 @@ pre.json { background: var(--m-c-lowest); border: 1px solid var(--line); border-
 :is(.kids, .shared) > .kin.duo2 > .row :is(.sum, .need3, .goto) { display: none; }
 :is(.kids, .shared) > .kin.duo2 .ttl { font-size: calc(14px * var(--tx, 1)); }
 :is(.kids, .shared) > .kin.duo2 .lt7 { height: 30px; font-size: calc(11px * var(--tx, 1)); }
-:is(.kids, .shared) > .kin.duo2 .lt7 > span, :is(.kids, .shared) > .kin.duo2 .lt7 .lzi > span { min-width: 30px; padding: 0 calc(5px - (var(--tx, 1) - 1) * 12px); }
+:is(.kids, .shared) > .kin.duo2 .lt7 > span { min-width: 30px; padding: 0 calc(5px - (var(--tx, 1) - 1) * 12px); }
 /* a title beside a toggle stays on one line: when it doesn't fit it fades out with an ellipsis under the
    toggle, and a press slides it right to left to show the rest (fitLine in list.js; Max, Nov 25) */
 :is(.kids, .shared) > .kin.duo2 .ttl, .lchn { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; }
@@ -155,9 +155,9 @@ pre.json { background: var(--m-c-lowest); border: 1px solid var(--line); border-
 .lt7[data-tone="neg"] > i { background: #5c2b2b; }
 html:not(.touchwait) .lt7:active > i { width: calc(50% + 4px); } /* the thumb stretches a little under the finger */
 html:not(.touchwait) .lt7[data-at="r"]:active > i { transform: translateX(calc(100% - 12px)); }
-.lt7 > span, .lzi > span { display: grid; place-items: center; min-width: 34px; padding: 0 calc(7px - (var(--tx, 1) - 1) * 13px); white-space: nowrap; border-radius: 999px; color: var(--m-on-var, #aaa); transition: color .3s var(--ease); }
-.lt7[data-at="l"] > span:first-of-type, .lt7[data-at="r"] > span:last-of-type, .lt7[data-at="l"] .lzi > span:first-of-type, .lt7[data-at="r"] .lzi > span:last-of-type { color: var(--on-green-ink); }
-.lt7[data-tone="neg"][data-at="l"] > span:first-of-type, .lt7[data-tone="neg"][data-at="r"] > span:last-of-type, .lt7[data-tone="neg"][data-at="l"] .lzi > span:first-of-type, .lt7[data-tone="neg"][data-at="r"] .lzi > span:last-of-type { color: #ffd9d6; }
+.lt7 > span { display: grid; place-items: center; min-width: 34px; padding: 0 calc(7px - (var(--tx, 1) - 1) * 13px); white-space: nowrap; border-radius: 999px; color: var(--m-on-var, #aaa); transition: color .3s var(--ease); }
+.lt7[data-at="l"] > span:first-of-type, .lt7[data-at="r"] > span:last-of-type { color: var(--on-green-ink); }
+.lt7[data-tone="neg"][data-at="l"] > span:first-of-type, .lt7[data-tone="neg"][data-at="r"] > span:last-of-type { color: #ffd9d6; }
 .lt7.still > i, .lt7.still > span, .sw.still, .sw.still::after { transition: none; }
 .theme-yt .lt7 { background: #272727; }
 .lt7[data-tone="pos"] > i, .theme-yt .lt7[data-tone="pos"] > i { background: var(--on-green); }

@@ -432,13 +432,10 @@ const NEG_WORD = new Set(["Hide", "Off"]);
 // a choice that turns the thing off (SponsorBlock's Disable): grey when chosen, like a default, never the green
 // of a choice that does something (Max, Nov 24), and it stays at the end of its row (controlFor)
 const OFF_CHOICE = /^(disable|disabled|none|never|nothing)$/i;
-// the glass lens's own copy of a two-way toggle's words (glass.css .lz7, layout.js lensCopy): drawn with the
-// toggle, so a toggle redrawn by its own tap already has it and the lens glides with the thumb from the start
-const lensWords = (a, b) => `<b class="lz7" aria-hidden="true"><b class="lzi"><span>${a}</span><span>${b}</span></b></b>`;
 function toggleHTML(k) {
   const c = cleanOf(k), on = !!V(k), [l0, l1] = c.labels, cur = on ? l1 : l0;
   const [left, right] = NEG_WORD.has(l0) ? [l0, l1] : [l1, l0];
-  return `<button class="lt7" role="switch" data-sw="${k}" aria-checked="${on}" data-at="${cur === left ? "l" : "r"}" data-tone="${NEG_WORD.has(cur) ? "neg" : "pos"}" aria-label="${esc(c.title)}: ${cur}"><i></i><span>${left}</span><span>${right}</span>${lensWords(left, right)}</button>`;
+  return `<button class="lt7" role="switch" data-sw="${k}" aria-checked="${on}" data-at="${cur === left ? "l" : "r"}" data-tone="${NEG_WORD.has(cur) ? "neg" : "pos"}" aria-label="${esc(c.title)}: ${cur}"><i></i><span>${left}</span><span>${right}</span></button>`;
 }
 function entryLabel(k, v) { const e = (PREF[k]?.entries || []).find(x => String(x.value) === String(v)); return e ? e.label : String(v); }
 

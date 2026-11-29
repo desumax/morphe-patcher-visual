@@ -893,7 +893,9 @@ for (const [k, where, page] of [
   ["hide_shorts_subscriptions", "Subscriptions", top7("Subscriptions", ["search"])]])
   hidePage("shorts", k, where, page + row7(2, "Building a tiny cabin") + tgt7(`<div><div style="display:flex;gap:3px;align-items:center;font-size:6.5px">${ico7("shorts", 8, "#ff0033")}<b>Shorts</b></div><div style="display:flex;gap:3px;margin-top:2px">${[5, 6, 7].map(i => `<div style="width:18px;height:30px;border-radius:2px;background:${ART[i]}"></div>`).join("")}</div></div>`) + row7(4, "Night train to Bodø"));
 // ShortsFilter.hideShortsNotification: a push notification that opens a Short never shows (phone's shade)
-hidePage("shorts", "hide_shorts_notifications", "", `<div style="position:absolute;inset:0;background:#1a1d24;padding:8px 6px;display:grid;gap:4px;align-content:start;font-size:6.5px"><div style="display:flex;justify-content:space-between;font-size:6px;color:#aaa"><span>9:41</span><span>Sun, Nov 29</span></div>${[["Fjord & Timber uploaded: Night train to Bodø", 4, 0], ["New Short from Fjord & Timber: Roof day!", 5, 1]].map(([t, i, sh]) => { const n = `<div style="display:flex;gap:4px;align-items:center;padding:4px;border-radius:6px;background:#2a2e38"><span style="width:10px;height:10px;border-radius:50%;background:#ff0033;display:grid;place-items:center;flex:none">${ico7("play", 6)}</span><div style="flex:1;min-width:0"><b style="font-size:6px">YouTube</b><div style="font-size:6px;color:#ccc">${t}</div></div><div style="width:${sh ? 10 : 18}px;height:${sh ? 16 : 11}px;border-radius:2px;background:${ART[i]};flex:none"></div></div>`; return sh ? tgt7(n) : n; }).join("")}</div>`, { raw: true });
+// Android's notification shade: each notification one compact card (app line, one-line title and text, its
+// thumbnail), so both sit well above the half phone's fade (Max, Nov 29: still too hidden in the App view)
+hidePage("shorts", "hide_shorts_notifications", "", `<div style="position:absolute;inset:0;background:#1a1d24;padding:7px 5px;display:grid;gap:3px;grid-template-columns:minmax(0,1fr);align-content:start;font-size:6px"><div style="display:flex;justify-content:space-between;font-size:6px;color:#aaa"><span>9:41</span><span>Sun, Nov 29</span></div>${[["Fjord & Timber uploaded", "Night train to Bodø", 4, 0], ["New Short from Fjord & Timber", "Roof day!", 5, 1]].map(([t, x, i, sh]) => { const n = `<div style="display:flex;gap:4px;align-items:center;padding:3px 4px;border-radius:6px;background:#2a2e38"><span style="width:9px;height:9px;border-radius:50%;background:#ff0033;display:grid;place-items:center;flex:none">${ico7("play", 5)}</span><div style="flex:1;min-width:0;line-height:1.25"><div style="font-size:5px;color:#aaa">YouTube · now</div><b style="display:block">${t}</b><div style="color:#ccc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${x}</div></div><div style="width:${sh ? 9 : 16}px;height:${sh ? 15 : 10}px;border-radius:2px;background:${ART[i]};flex:none"></div></div>`; return sh ? tgt7(n) : n; }).join("")}</div>`, { raw: true });
 // ShortsFilter: the Shorts shelf inside a video's description panel (EngagementPanel.isDescription), not a Short's caption
 hidePage("shorts", "hide_shorts_video_description", "", player7(3) + `<div style="display:grid;gap:3px;background:#1b1b1b;border-radius:4px;padding:4px;font-size:6px"><b style="font-size:6.5px">Description</b><div style="color:#ccc">Roof day! Part 4 of the cabin build.</div>` + tgt7(`<div><div style="display:flex;gap:3px;align-items:center">${ico7("shorts", 8, "#ff0033")}<b>Shorts</b></div><div style="display:flex;gap:3px;margin-top:2px">${[5, 6, 7].map(i => `<div style="width:16px;height:27px;border-radius:2px;background:${ART[i]};flex:none"></div>`).join("")}</div></div>`) + `<div style="color:#aaa">Chapters</div></div>`);
 hidePage("shorts", "hide_shorts_live_preview", "Shorts feed", `<div style="position:absolute;inset:0;background:${ART[5]}"></div>` + `<div class="tgt7" style="position:absolute;left:5px;top:10px;padding:2px 4px;border-radius:3px;background:#cc0000;font-size:6px">LIVE · Northern lights</div>`, { raw: true });
@@ -901,12 +903,28 @@ hidePage("shorts", "hide_shorts_search_suggestions", "A Short", `<div style="pos
 // ShortsAutoplayPatch: the setting decides only while the Short plays in a picture-in-picture window; at its end
 // On plays the next Short, Off plays the same one again (repeat)
 scen("shorts", "shorts_autoplay_background", (box, on) => {
-  box.innerHTML = device("port", `<div style="position:absolute;inset:0;background:#222;padding:6px;display:grid;gap:4px;align-content:start">${[0, 1, 2].map(() => bar7(80, "#333", 5)).join("")}</div><div class="pip7 show7" style="position:absolute;right:6px;bottom:22px;width:34px;height:58px;border-radius:4px;overflow:hidden;background:${ART[5]};box-shadow:0 3px 8px rgba(0,0,0,.6);transition:background .3s"><i class="pb7" style="position:absolute;left:0;bottom:0;height:2px;width:0;background:#ff0033"></i></div>`);
+  // Max, Nov 29 17:11 ("incomplete and unclear"): a home screen with the Short in its picture-in-picture
+  // window, big enough to read; each Short plays to its end twice. On, the next Short slides up in the window
+  // with its own name; Off, the same Short starts again under a loop mark
+  const apps = [...Array(12)].map((_, i) => `<i style="width:13px;height:13px;border-radius:50%;background:${AV[i % AV.length]};opacity:.75"></i>`).join("");
+  const sh = (a, ch, t) => `<div class="pv8" style="position:absolute;inset:0;background:${ART[a]}"><div style="position:absolute;left:4px;right:4px;bottom:6px;font-size:5.5px;line-height:1.25;text-shadow:0 1px 2px #000"><b style="display:block">${ch}</b>${t}</div></div>`;
+  box.innerHTML = device("port", `<div style="position:absolute;inset:0;background:linear-gradient(160deg,#2b3550,#141821)"></div><div style="position:absolute;left:8px;right:8px;top:12px;display:grid;grid-template-columns:repeat(4,13px);justify-content:space-between;row-gap:9px">${apps}</div><div class="pip7" style="position:absolute;right:6px;bottom:16px;width:52%;aspect-ratio:9/15;border-radius:6px;overflow:hidden;box-shadow:0 4px 12px rgba(0,0,0,.7);background:#000">${sh(5, "@fjordtimber", "Tiny cabin tour")}<i class="pb7" style="position:absolute;left:0;bottom:0;height:2px;width:0;background:#ff0033;z-index:2"></i></div>`);
   const dev = box.querySelector(".dev"), pip = dev.querySelector(".pip7"), pb = dev.querySelector(".pb7");
-  at(100, () => { pb.style.transition = "width 1.1s linear"; pb.style.width = "100%"; });
-  at(1300, () => { pb.style.transition = "none"; pb.style.width = "0"; if (on) pip.style.background = ART[6]; else pip.insertAdjacentHTML("beforeend", `<span class="lp7" style="position:absolute;inset:0;margin:auto;width:14px;height:14px;border-radius:50%;background:rgba(0,0,0,.6);display:grid;place-items:center">${ico7("loop", 9)}</span>`); });
-  at(1450, () => { pb.style.transition = "width 1.1s linear"; pb.style.width = "100%"; });
-  at(1900, () => dev.querySelector(".lp7")?.remove());
+  // the first Short is mostly played already, so its end comes soon after the phones appear
+  const PLAY = 1300, run = (from = 0) => { pb.style.transition = "none"; pb.style.width = from + "%"; void pb.offsetWidth; pb.style.transition = `width ${Math.round(PLAY * (1 - from / 100) * scStretch)}ms linear`; pb.style.width = "100%"; };
+  const next = [[6, "@railnorth", "Night train to Bodø"], [2, "@fjordtimber", "Roof day!"]];
+  const end = n => {
+    if (on) {
+      const cur = pip.querySelector(".pv8"); cur.insertAdjacentHTML("afterend", sh(...next[n])); const nx = cur.nextElementSibling, d = Math.round(350 * scStretch);
+      nx.style.transform = "translateY(100%)"; void nx.offsetWidth; [cur, nx].forEach(e => { e.style.transition = `transform ${d}ms var(--ease)`; });
+      cur.style.transform = "translateY(-100%)"; nx.style.transform = "none"; later(() => cur.remove(), d + 50);
+    } else {
+      pip.insertAdjacentHTML("beforeend", `<span class="lp7" style="position:absolute;inset:0;margin:auto;width:20px;height:20px;border-radius:50%;background:rgba(0,0,0,.6);display:grid;place-items:center;z-index:3;transition:opacity .3s">${ico7("loop", 12)}</span>`);
+      const lp = pip.querySelector(".lp7:last-of-type"); later(() => { lp.style.opacity = "0"; later(() => lp.remove(), 350); }, Math.round(600 * scStretch));
+    }
+    run();
+  };
+  at(0, () => run(70)); at(PLAY * .3 + 100, () => end(0)); at(PLAY * 1.3 + 250, () => end(1));
   return "";
 });
 scen("shorts", "shorts_disable_background_playback", (box, on) => {
@@ -931,7 +949,6 @@ scen("shorts", "shorts_remember_playback_speed", (box, on) => {
   return on ? "The next Short keeps your speed" : "Every Short starts at normal speed (stock)";
 });
 scen("shorts", "skip_live_shorts", (box, on) => {
-  situation("Swiping through Shorts");
   box.innerHTML = device("port", `<div class="sv7" style="position:absolute;inset:0;background:${ART[5]};transition:transform .4s var(--ease)"></div>`);
   const dev = box.querySelector(".dev"), f = box.querySelector("#scFinger"); const W = dev.clientWidth, H = dev.clientHeight;
   // the LIVE badge is part of the live Short: it slides in with it
@@ -940,8 +957,9 @@ scen("shorts", "skip_live_shorts", (box, on) => {
   // moves on to the next Short by itself a moment later (second pass, Nov 29: the "skipped" toast was invented)
   at(400, () => fingerTo(f, W * .5, H * .7)); at(600, () => { fingerTo(f, W * .5, H * .25, 400); swipeShort7(dev, ART[0], 400, live); });
   at(1100, () => f.classList.remove("show"));
-  if (on) at(1500, () => swipeShort7(dev, ART[6], 400, ""));
-  return on ? "Live streams in the Shorts feed are skipped" : "Live streams show up between Shorts (stock)";
+  // the automatic move is twice as fast as the finger's swipe (Max, Nov 29)
+  if (on) at(1500, () => swipeShort7(dev, ART[6], 200, ""));
+  return "";
 });
 // Morphe (QuickActionsMarginPatch): the quick actions container under the fullscreen seekbar gets a top
 // margin of this many dp (Math.round(dp * density) px; 0 leaves YouTube's own). The row stays at the bottom

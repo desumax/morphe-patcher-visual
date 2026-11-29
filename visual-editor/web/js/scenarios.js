@@ -33,7 +33,8 @@ const duo7 = (left, right, sides = [[false, "Off"], [true, "On"]]) => `<div clas
 const CROP_CUT = 44, CROP_FADE = 12; // the same lengths as --cut7 and --fade7 in preview.css
 // a story whose phone keeps more of its lower half: a shorter cut (Max, Nov 28: Remove viewer discretion
 // dialog, its messages even lower, under the dialog)
-const CROP_CUT_OF = { morphe_remove_viewer_discretion_dialog: 20 };
+// the same for parts that reached into the fade (Nov 29 17:11, found by the faded rule once it allowed 2 px)
+const CROP_CUT_OF = { morphe_remove_viewer_discretion_dialog: 20, morphe_dearrow_connection_toast: 24, morphe_hide_comments_zero_state: 24, morphe_custom_filter: 38, morphe_override_youtube_music_buttons: 38 };
 const cropCut = dev => (dev && +dev.dataset.cut) || CROP_CUT;
 const CROP7 = {};
 ("hide_artist_cards hide_channel_buttons hide_get_premium_button hide_handle hide_help_feedback_menu "
@@ -401,6 +402,10 @@ const atNow = (ms, f, side) => clock.after("steps", ms * scStretch, () => { cons
 const LEAD_MS = 60; // Max, Nov 24: no delays anywhere, a story starts as its button is pressed
 let scCollect = null;
 const at = (ms, f) => { if (scCollect) { scCollect.push([ms, f, scSide]); return; } return atNow(ms, f, scSide); };
+// A wait that is the story itself (a button that stays up a while, then hides): at(0, KEEP) starts the clock
+// at once, so the lead-in trim above keeps the wait (Auto hide skip button hid at once: its only step was the
+// hide, so the 2.8 s before it counted as idle lead-in; Max, Nov 29)
+const KEEP = () => {};
 // steps due at the same moment (the two phones' turns, say) run in one timer, in the order they were
 // written, so their layout work is done once for both (see fitDevSoon)
 function startCollected(list) {
@@ -583,7 +588,9 @@ scen("seekbar", "disable_chapter_skip_double_tap", (box, disabled) => {
   box.innerHTML = device("land", `${miniVideo(3)}${miniSeek(30, [45, 70])}`);
   const dev = box.querySelector(".dev"), f = box.querySelector("#scFinger"); const W = dev.clientWidth, H = dev.clientHeight;
   const f2 = f.cloneNode(true); f2.removeAttribute("id"); dev.appendChild(f2);
-  at(100, () => { fingerTo(f, W * .14, H * .46); fingerTo(f2, W * .86, H * .46); }); // one finger on each side of the screen (Max, Nov 29) at(350, () => { tapF(f); tapF(f2); }); at(550, () => { tapF(f); tapF(f2); });
+  // one finger on each side of the screen (Max, Nov 29), each tapping twice
+  at(100, () => { fingerTo(f, W * .14, H * .46); fingerTo(f2, W * .86, H * .46); });
+  at(350, () => { tapF(f); tapF(f2); }); at(550, () => { tapF(f); tapF(f2); });
   at(700, () => { dev.querySelector(".mp").style.width = disabled ? "35%" : "45%"; dev.insertAdjacentHTML("beforeend", `<div class="toastin" style="top:8px">${disabled ? "+10 seconds" : "Next chapter ▸"}</div>`); });
   at(1500, () => { f.classList.remove("show"); f2.classList.remove("show"); });
   return "";
@@ -884,12 +891,11 @@ scen("sponsorblock", "sb_toast_on_skip", (box, on) => {
   return on ? "The segment is skipped and a notice appears" : "The segment is skipped silently";
 });
 scen("sponsorblock", "sb_auto_hide_skip_button", (box, on) => {
-  situation("Inside a segment");
   box.innerHTML = device("land", `${miniVideo(2)}<div class="sk" style="position:absolute;right:8px;bottom:22px;font-size:9px;background:rgba(0,0,0,.75);border:1px solid #666;border-radius:9px;padding:2px 7px;transition:opacity .4s">Skip sponsor ▸</div>`);
   const sk = box.querySelector(".sk");
   // Morphe hides it after the set time (FOUR_SECONDS by default): it stays up a while on both phones first
-  if (on) at(2800, () => { sk.style.opacity = "0"; });
-  return on ? "The Skip button shows, then fades" : "The Skip button stays for the whole segment";
+  at(0, KEEP); if (on) at(2800, () => { sk.style.opacity = "0"; });
+  return "";
 });
 
 // ------------------------------------------------------------------ fullscreen gestures (scenarios)

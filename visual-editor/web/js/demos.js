@@ -303,6 +303,16 @@ const ZONE_FADE_MS = 600; // the same as .zones' opacity transition in preview.c
 // fades a zone layer out and takes it away once the fade is over; a plain timer, not the demo clock, so
 // a demo starting again never cancels the removal and leaves a half faded layer behind
 function zoneOut(z) { if (z._out) return; z._out = true; z.classList.add("out"); setTimeout(() => z.remove(), ZONE_FADE_MS + 50); }
+// The zone preview's flash (Max, Nov 29 17:11: faster, and dimming, never fading out completely): the zones
+// stay on the player and brighten twice a loop, ZONE_PULSE ms each, dimming to .zones.dim between
+const ZONE_PULSE = 380;
+function zonePulse() {
+  const st = $("stage").firstElementChild; if (!st) return;
+  let z = st.querySelector(".zones.pulse");
+  if (!z) { swipeZones(0, true); z = st.querySelector(".zones"); if (!z) return; z.classList.add("pulse", "dim"); void z.offsetWidth; }
+  const on = () => z.classList.remove("dim"), off = () => z.classList.add("dim");
+  on(); dT(off, ZONE_PULSE); dT(on, ZONE_PULSE * 2); dT(off, ZONE_PULSE * 3);
+}
 // still: the overlay stays up, half full and without a finger, so a slider for its look (opacity,
 // text size) can be dragged while watching it change
 // hold: how long the overlay stays after the finger lifts (the "Swipe overlay timeout" demo passes the
@@ -954,7 +964,7 @@ scen("shorts", "shorts_player_type", (box, v) => {
 Object.assign(DEMOS, {
   // every other loop, so the zones fade in, stay, fade out completely and the player shows clear before the
   // next play (Max, Nov 29: back to back plays cross-faded and read as flashing)
-  morphe_swipe_zone_preview() { if (demoStep % 2) return; swipeZones(1400, true); label("Swipe zones: left, right and top, with their gesture", false, 1400); },
+  morphe_swipe_zone_preview() { zonePulse(); label("Swipe zones: left, right and top, with their gesture", false, 1400); },
   morphe_swipe_speed_zone_height() { swipeZones(1400, true); label(`Top zone: ${V("morphe_swipe_speed_zone_height")}% of the player height`, false, 1400); },
 
 });

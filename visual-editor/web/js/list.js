@@ -554,7 +554,7 @@ function stateChip(k) {
 }
 function summaryFor(k) { const p = PREF[k]; const v = V(k);
   // a list drawn as toggles (listChoices): Morphe's "Enter ... separated by new lines" would ask for typing
-  if (p.type === "string" && isListBox(k) && !listJSON(k) && !listNumeric(k) && listNames(k)) return LIST_NAMES[k] ? "" : "Hide takes out everything whose title contains the name"; // menu items: no line (Max, Nov 29)
+  if (p.type === "string" && isListBox(k) && !listJSON(k) && !listNumeric(k) && listNames(k)) return ""; // name lists carry no explanation line (Max, Nov 29: menu items, then the carousel filter)
   if (p.type === "boolean") return cleanSum(k, fmtSum(k, (v ? p.summaryOn : p.summaryOff) || p.summary || "")); return fmtSum(k, p.summary || ""); }
 // "Disable X" reads "X" in the clean design, with On on the left and Off on the right, but Morphe's
 // description still tells what turning it on does ("Disables playlist and live chat panels from opening
@@ -684,7 +684,7 @@ function listChoices(k, dis) {
   const names = listNames(k), items = listItems(k);
   const all = [...names, ...items.filter(t => !names.includes(t)), ...(lchOff[k] || []).filter(t => !names.includes(t) && !items.includes(t))];
   const tog = (t, on) => design === "clean"
-    ? `<button class="lt7" role="switch" data-lch="${esc(t)}" aria-checked="${on}" data-at="${on ? "l" : "r"}" data-tone="${on ? "neg" : "pos"}" ${dis} aria-label="${esc(t)}: ${on ? "Hide" : "Show"}"><i></i><span>Hide</span><span>Show</span>${lensWords("Hide", "Show")}</button>`
+    ? `<button class="lt7" role="switch" data-lch="${esc(t)}" aria-checked="${on}" data-at="${on ? "l" : "r"}" data-tone="${on ? "neg" : "pos"}" ${dis} aria-label="${esc(t)}: ${on ? "Hide" : "Show"}"><i></i><span>Hide</span><span>Show</span></button>`
     : `<button class="sw" role="switch" data-lch="${esc(t)}" aria-checked="${on}" ${dis} aria-label="Hide ${esc(t)}"></button>`;
   // long names (menu items) one to a line, so they are read whole instead of cut (Max, Nov 29)
   const one = all.reduce((n, t) => n + t.length, 0) / Math.max(1, all.length) > 12;
@@ -1742,7 +1742,7 @@ function fillPaint(cs) {
 }
 // the same for an element, read without its transitions (a value caught mid-change would land wrong)
 function settledPaint(el) { const keep = el.style.transition; el.style.transition = "none"; const p = fillPaint(getComputedStyle(el)); void el.offsetWidth; el.style.transition = keep; return p; }
-function glideStop(box) { if (box._handoff) { box._handoff.remove(); box._handoff = null; } const g = box._glide; if (g) { box._glide = null; g.anims.forEach(a => a.cancel()); g.layer.remove(); if (g.settle) g.settle.remove(); box.classList.remove("gliding", "glanding"); if (g.to) g.to.classList.remove("glto"); (g.path || []).forEach(c => c.classList.remove("gpath")); } }
+function glideStop(box) { if (box._handoff) { box._handoff.remove(); box._handoff = null; } const g = box._glide; if (g) { box._glide = null; if (g.lensEnd) g.lensEnd(); g.anims.forEach(a => a.cancel()); g.layer.remove(); if (g.settle) g.settle.remove(); box.classList.remove("gliding", "glanding"); if (g.to) g.to.classList.remove("glto"); (g.path || []).forEach(c => c.classList.remove("gpath")); } }
 // o: bg (the new colour), fromBg (the old one, if it differs), rim (the part's box-shadow), paint (fillPaint:
 // its background image), radius (the thumb's corner), z (layer stacking), to (the element landed on, when it
 // has a look of its own while the colour moves), done (called once the colour has landed or the glide was
@@ -1809,21 +1809,32 @@ function glideRun(box, f, t, o) {
     }
   }
   if (!anims.length) { if (o.done) o.done(false); return; }
-  // a two-way toggle's glass lens (its own copy of the words, glass.css .lz7) rides with the moving colour on the
-  // same frames, its words held in place, so the words bend at the colour's edges all the way across
-  const lz = box.querySelector(":scope > .lz7"), lzi = lz && lz.firstElementChild;
-  if (lzi && lz.offsetWidth) {
-    // the lens's middle follows the colour's middle: the blobs' centre weighted by their size and opacity, which
-    // moves smoothly as blobs grow, split and melt (following the biggest blob jumped when another overtook it)
-    let cx = f.x + f.w / 2; const x0 = lz.offsetLeft, lw = lz.offsetWidth;
-    const dx = frames.map(fr => { let m = 0, sx = 0; fr.forEach(q => { const a = Math.max(0, q.w) * Math.max(0, q.h) * (q.o ?? 1); m += a; sx += a * (q.x + q.w / 2); }); if (m > 1) cx = sx / m; return (cx - lw / 2 - x0).toFixed(2); });
-    // it is seen only on the way (Max: the words warp "during transitions"): it melts away over the landing, so
-    // the resting words are never bent and nothing changes when the glide hands over
-    // (a toggle redrawn by its tap gets its filter a frame or two in: glass with lenses is enough to show it)
-    const lensGlide = theme === "glass" && +($("phone").dataset.gt || 0) >= 1;
-    const fadeFrom = Math.max(1, last - Math.round(GLIDE_LAND / STEP)), lensOp = j => j <= fadeFrom ? 1 : Math.max(0, 1 - (j - fadeFrom) / (last - fadeFrom));
-    anims.push(lz.animate(dx.map((d, j) => ({ transform: `translateX(${d}px)`, opacity: lensGlide ? lensOp(j) : 0 })), { duration: last * STEP, easing: "linear" }));
-    anims.push(lzi.animate(dx.map(d => ({ transform: `translateX(${-d}px)` })), { duration: last * STEP, easing: "linear" }));
+  // The glass motion lens (layout.js lensCopyOf, lensInstance): a text-only copy of the control over it bends its
+  // words at the edges of the moving colour, more the faster it moves and not at all once it settles; the
+  // control's own words hide under the copy meanwhile, so no word is drawn twice. Every glide gets it: toggles,
+  // option pills, tabs, the segmented controls (Max, Nov 29 PM: tabs never bent, toggles looked doubled).
+  let lensEnd = null;
+  if (motionLensOK() && !box.closest(".lenscopy") && box.offsetWidth) {
+    const ctr = fr => { let m = 0, sx = 0, sy = 0; fr.forEach(q => { const a = Math.max(0, q.w) * Math.max(0, q.h) * (q.o ?? 1); m += a; sx += a * (q.x + q.w / 2); sy += a * (q.y + q.h / 2); }); return m > 1 ? [sx / m, sy / m] : null; };
+    let c = [f.x + f.w / 2, f.y + f.h / 2]; const cs = frames.map(fr => (c = ctr(fr) || c));
+    const sp = cs.map((q, j) => j ? Math.hypot(q[0] - cs[j - 1][0], q[1] - cs[j - 1][1]) : 0), top = Math.max(1, ...sp);
+    const copy = lensCopyOf(box), inst = lensInstance(copy, lensMap(t.w, t.h, Math.min(o.radius ?? 999, t.w / 2, t.h / 2), LENS_MOTION));
+    box.classList.add("lensing");
+    let k = 0, raf = 0, peaked = false;
+    const step = () => {
+      const a = anims[0], ct = a && a.currentTime; if (ct == null || !copy.isConnected) return;
+      const jf = Math.min(last, ct / STEP), j = Math.floor(jf), u = jf - j, q0 = cs[j], q1 = cs[Math.min(last, j + 1)];
+      const x = q0[0] + (q1[0] - q0[0]) * u, y = q0[1] + (q1[1] - q0[1]) * u, v = sp[Math.min(last, j + 1)] / top;
+      k += (Math.min(1, v * 1.6) - k) * .35; // eased toward the speed: rises with the motion, falls as it settles
+      if (k > .3) peaked = true;
+      // the bend has faded out while the colour still moves: the control's own words come back now, not on the
+      // last frame (filtered words are drawn a shade differently, and swapping them as the colour landed showed
+      // as a jump in the resting toggle)
+      if (peaked && k < .05) { lensEnd(); return; }
+      inst.place(x - t.w / 2, y - t.h / 2); inst.set(k); lensTint(copy); raf = requestAnimationFrame(step);
+    };
+    step();
+    lensEnd = () => { cancelAnimationFrame(raf); inst.remove(); copy.remove(); box.classList.remove("lensing"); lensEnd = null; };
   }
   // the landing (GLIDE_LAND): it starts once the colour covers its resting place for good, and no earlier
   // than GLIDE_LAND ms before the end. Its first third brings the copy in under the still opaque colour (only
@@ -1864,18 +1875,19 @@ function glideRun(box, f, t, o) {
   path.forEach(c => c.classList.add("gpath"));
   box.prepend(layer); if (settle) box.prepend(settle); // the copy under the moving colour
   box.classList.add("gliding");
-  const g = box._glide = { layer, settle, anims, done: o.done, path, to: settle && o.to };
+  const g = box._glide = { layer, settle, anims, done: o.done, path, to: settle && o.to, lensEnd: () => lensEnd && lensEnd() };
   // the control's own fill comes back without its transitions (done turns them off for a frame)
   // Nov 24 (Max: the static part popped in at the end, and a glass thumb got its rim back at once): the
   // control's own fill, rim and label colour come back under the landed colour, which then fades out over
   // GLIDE_HANDOFF ms instead of vanishing in one frame
   anims[0].onfinish = () => {
+    if (lensEnd) lensEnd(); // the bend has reached 0 by now: the control's own words (identical) take over
     if (box._glide !== g) return; box._glide = null;
     // Nov 24 round 3: the part's own fill must be in place in this very frame. A finished animation's
     // event runs just before the frame's rAF callbacks, so a "transitions off until the next rAF" in done
     // was undone before the style was worked out, and a glass tab faded from see-through grey to white
     // (and its label from light to dark) after the colour had landed: settled() works the style out at once.
-    settled([...box.children].filter(c => c !== layer && c !== settle && !c.classList.contains("lz7")), () => { /* the glass lens melts away on its own fade */ if (o.done) o.done(false); box.classList.remove("gliding", "glanding"); if (g.to) g.to.classList.remove("glto"); path.forEach(c => c.classList.remove("gpath")); });
+    settled([...box.children].filter(c => c !== layer && c !== settle), () => { if (o.done) o.done(false); box.classList.remove("gliding", "glanding"); if (g.to) g.to.classList.remove("glto"); path.forEach(c => c.classList.remove("gpath")); });
     if (box._handoff) box._handoff.remove();
     // landed: the moving colour is gone and the copy looks exactly like the part now drawn under it
     if (settle) { layer.remove(); settle.remove(); return; }

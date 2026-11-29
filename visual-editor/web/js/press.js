@@ -367,8 +367,28 @@ function wheelItems(min, max, step, pos) {
   return out.join("");
 }
 const wheelOf = el => { const d = el.dataset; return { k: d.wheel, min: Number(d.min), max: Number(d.max), step: Number(d.step), n: isFinite(Number(d.max)) ? Math.round((Number(d.max) - Number(d.min)) / Number(d.step)) : Infinity }; };
+// The wheel's glass motion lens: while the numbers turn, its copy of the drum (.wmag) is bent at the band's
+// edges, more the faster it turns, and the bend dies away within a moment of it stopping, so a resting
+// number is never bent (Max, Nov 29 PM: "it's not supposed to refract when static"). layout.js lensMap/lensInstance.
+function wheelLens(el, pos) {
+  const now = performance.now(), L = el._lens || (el._lens = { pos, t: now, k: 0, raf: 0, inst: null });
+  const dt = Math.max(1, now - L.t), v = Math.abs(pos - L.pos) / dt; L.pos = pos; L.t = now;
+  if (!motionLensOK() || el.classList.contains("off")) return;
+  L.v = Math.min(1, v / .012); // a value every ~80 ms bends fully
+  if (L.raf) return;
+  const band = el.querySelector(":scope > .wlens"), mag = el.querySelector(":scope > .wmag"); if (!band || !mag) return;
+  const tick = () => {
+    if (!el.isConnected) { L.raf = 0; if (L.inst) { L.inst.remove(); L.inst = null; } return; }
+    if (performance.now() - L.t > 40) L.v *= .6; // no turn this frame: the speed falls away
+    L.k += (L.v - L.k) * .3;
+    if (L.k < .02 && L.v < .02) { L.raf = 0; L.k = 0; el.classList.remove("wbend"); if (L.inst) { L.inst.remove(); L.inst = null; } return; }
+    if (!L.inst) { el.classList.add("wbend"); L.inst = lensInstance(mag, lensMap(band.offsetWidth, band.offsetHeight, parseFloat(getComputedStyle(band).borderTopLeftRadius) || 0, LENS_MOTION)); const rb = band.getBoundingClientRect(), rm = mag.getBoundingClientRect(), k = rm.width / (mag.offsetWidth || 1) || 1; L.inst.place((rb.left - rm.left) / k, (rb.top - rm.top) / k); }
+    L.inst.set(L.k); L.raf = requestAnimationFrame(tick);
+  };
+  L.raf = requestAnimationFrame(tick);
+}
 function wheelPaint(el, pos) {
-  const w = wheelOf(el); el.dataset.pos = pos;
+  const w = wheelOf(el); el.dataset.pos = pos; wheelLens(el, pos);
   const base = Math.round(pos) - WHEEL_SIDE;
   for (const tr of el.querySelectorAll(".wtrack")) { // the wheel's own track and its glass lens's copy (lensCopy, layout.js)
   const spans = tr.children;

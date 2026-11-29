@@ -2427,7 +2427,8 @@ const CHECKS = [
           requestAnimationFrame(f);
         });
         const worn = await p.evaluate(() => [...document.querySelectorAll("#scroller .lt7, #scroller .ctl .opt")].map(e => e.style.backdropFilter || e.style.getPropertyValue("--lens7") ? 1 : 0).join(""));
-        ok(wait < 1000 || (worn.match(/1/g) || []).length >= 5, `swipe from the ${edge ? "right" : "left"}, card opened ${wait} ms before: the screen under the swipe has only ${(worn.match(/1/g) || []).length} glass thumbs (${worn}), too few to meet the limit together with the menu's`);
+        // toggles bend only while they move since Nov 29 (17:11): at rest only option pills wear a lens, so 3 of them
+        ok(wait < 1000 || (worn.match(/1/g) || []).length >= 3, `swipe from the ${edge ? "right" : "left"}, card opened ${wait} ms before: the screen under the swipe has only ${(worn.match(/1/g) || []).length} glass thumbs (${worn}), too few to meet the limit together with the menu's`);
         await p.evaluate(e => morpheBackStart(e, e ? innerWidth : 0), edge); for (let i = 1; i <= 8; i++) { await p.evaluate(([e, i]) => morpheBackProgress(i / 12, e ? innerWidth - i * 30 : i * 30), [edge, i]); await sleep(30); }
         await p.evaluate(() => morpheBack()); await sleep(50);
         await p.evaluate(() => { window.__lens.tap = window.__lens.fr.length; });
@@ -2693,35 +2694,60 @@ const CHECKS = [
     },
   },
   {
-    name: "glass-lens-bends-toggle-words-and-wheel-numbers",
-    report: "Nov 29 (14:01, again 15:14): in Glass the words of toggles and the wheel's numbers never warped at the glass edges; Max saw no difference on the phone or the web",
+    name: "glass-lens-bends-only-while-moving",
+    report: "Nov 29 (14:01, 15:14, 17:11): Glass words never warped; then the toggles' edges looked jagged with the words doubled, tabs looked unchanged, and the wheel's numbers stayed bent at rest",
     async run() {
       const { p, ctx } = await open();
       // Light glass: the level a phone may quietly drop to still has these lenses
       await p.evaluate(() => { theme = "glass"; applyTheme(); glassForced = 1; glassTierApply(); design = "clean"; setPicker(false); renderAll(); }); await sleep(800);
       const r = await p.evaluate(async () => {
-        goToSetting("morphe_mute_video_button"); await new Promise(r => setTimeout(r, 1500));
-        let t = document.querySelector('[data-row="morphe_mute_video_button"] .lt7'); t.scrollIntoView({ block: "center" }); await new Promise(r => setTimeout(r, 700));
-        t = document.querySelector('[data-row="morphe_mute_video_button"] .lt7');
-        const lz = t.querySelector(":scope > .lz7"), out = { copy: !!lz && /url\(/.test(getComputedStyle(lz).filter), words: lz ? lz.textContent : "" };
-        // the glyphs themselves, not their boxes: a copy with other paddings sat 2 px off its words
+        const wait = ms => new Promise(r => setTimeout(r, ms));
+        const scaleOf = c => { const id = (getComputedStyle(c).filter.match(/#([^"')]+)/) || [])[1], f = id && document.getElementById(id); return f ? +f.querySelector("feDisplacementMap").getAttribute("scale") : -1; };
         const gx = sp => { const g = document.createRange(); g.selectNodeContents(sp); return g.getBoundingClientRect().left; };
-        // a tap: the lens shows and moves across with the colour (several places on the way), its words staying put
-        const x0 = lz.getBoundingClientRect().left; t.click(); const xs = new Set(); let drift = 0, shown = 0;
-        for (let i = 0; i < 16; i++) { await new Promise(r => setTimeout(r, 30)); const n = document.querySelector('[data-row="morphe_mute_video_button"] .lt7'), l = n.querySelector(".lz7"); xs.add(Math.round(l.getBoundingClientRect().left - x0)); if (+getComputedStyle(l).opacity > .9) shown++; for (const q of ["first", "last"]) drift = Math.max(drift, Math.abs(gx(n.querySelector(`.lzi > span:${q}-of-type`)) - gx(n.querySelector(`:scope > span:${q}-of-type`)))); }
-        out.moves = xs.size; out.drift = drift; out.shown = shown;
-        await new Promise(r => setTimeout(r, 1200)); out.rest = +getComputedStyle(document.querySelector('[data-row="morphe_mute_video_button"] .lz7')).opacity;
-        const w = [...document.querySelectorAll(".wheel")].find(e => e.offsetWidth && !e.classList.contains("off"));
-        if (w) { w.scrollIntoView({ block: "center" }); await new Promise(r => setTimeout(r, 700)); const m = w.querySelector(":scope > .wmag"); out.wheel = !!m && /url\(/.test(getComputedStyle(m).filter) && m.querySelectorAll(".wi:not(.gone)").length > 0; }
+        const out = {};
+        // the map is drawn at the screen's own pixels (Skia samples it nearest-neighbour: a CSS-pixel map stretched to the phone showed stair steps)
+        const m = lensMap(60, 30, 15, LENS_MOTION); out.mapPx = (m.W || 0) / 60; out.dpr = LENS_DPR();
+        goToSetting("morphe_mute_video_button"); await wait(1500);
+        let t = document.querySelector('[data-row="morphe_mute_video_button"] .lt7'); t.scrollIntoView({ block: "center" }); await wait(700);
+        t = document.querySelector('[data-row="morphe_mute_video_button"] .lt7');
+        out.restCopy = !!document.querySelector(".lenscopy"); out.restLensing = !!document.querySelector(".lensing");
+        t.click(); let peak = 0, seen = 0, doubled = 0, drift = 0;
+        for (let i = 0; i < 16; i++) {
+          await wait(30); const c = document.querySelector(".lenscopy"); if (!c) continue; seen++;
+          peak = Math.max(peak, scaleOf(c));
+          const o = c.previousElementSibling; // the toggle itself: its words are hidden while the copy shows them, never both
+          if (!o.classList.contains("lensing") || getComputedStyle(o.querySelector("span")).webkitTextFillColor !== "rgba(0, 0, 0, 0)") doubled++;
+          const a = o.querySelectorAll(":scope > span"), b = c.querySelectorAll(":scope > span");
+          a.forEach((sp, k) => { if (b[k]) drift = Math.max(drift, Math.abs(gx(sp) - gx(b[k]))); });
+        }
+        Object.assign(out, { seen, peak, doubled, drift });
+        await wait(1200); out.afterCopy = !!document.querySelector(".lenscopy"); out.afterLensing = !!document.querySelector(".lensing");
+        // a tab row scrolled to the side: the copy shows the same tabs in the same places
+        const row = [...document.querySelectorAll(".tabs7")].find(e => e.offsetWidth && !e.classList.contains("lenscopy"));
+        if (row) {
+          row.scrollIntoView({ block: "center" }); await wait(500); const ts = [...row.querySelectorAll(".tab7")], cur = ts.findIndex(e => e.getAttribute("aria-selected") === "true");
+          ts[(cur + 1) % ts.length].click(); let tabOff = 0, tabSeen = 0, tabPeak = 0;
+          for (let i = 0; i < 14; i++) { await wait(35); const c = document.querySelector(".tabs7.lenscopy"); if (!c) continue; tabSeen++; tabPeak = Math.max(tabPeak, scaleOf(c)); const o = c.previousElementSibling; const A = o.querySelectorAll(".tab7"), B = c.querySelectorAll(".tab7"); A.forEach((e, k) => { if (B[k]) tabOff = Math.max(tabOff, Math.abs(e.getBoundingClientRect().left - B[k].getBoundingClientRect().left)); }); }
+          Object.assign(out, { tabSeen, tabOff, tabPeak });
+        }
+        // the wheel: crisp at rest, bent only while it turns
+        const w = [...document.querySelectorAll("#list .wheel")].find(e => e.offsetWidth && !e.classList.contains("off"));
+        if (w) {
+          w.scrollIntoView({ block: "center" }); await wait(700); out.wRest = w.classList.contains("wbend") || getComputedStyle(w.querySelector(".wmag")).display !== "none";
+          let pos = +w.dataset.pos || 0, bent = 0;
+          for (let i = 0; i < 12; i++) { pos += .25; wheelPaint(w, pos); await new Promise(r => requestAnimationFrame(r)); await wait(16); if (w.classList.contains("wbend")) bent++; }
+          out.wBent = bent; await wait(900); out.wAfter = w.classList.contains("wbend");
+        }
         return out;
       });
-      ok(r.copy, "the toggle has no lens copy of its words with a filter");
-      ok(/Hide/.test(r.words) && /Show/.test(r.words), `the lens copy lacks the words: ${r.words}`);
-      ok(r.moves >= 4, `the lens did not glide with the colour (${r.moves} places)`);
-      ok(r.drift < 1, `the lens's words moved off the toggle's words by ${r.drift.toFixed(1)} px`);
-      ok(r.shown >= 3, `the lens was not shown while the colour moved (${r.shown} samples)`);
-      ok(r.rest < .05, `the lens stays over the words at rest (opacity ${r.rest})`);
-      if (r.wheel !== undefined) ok(r.wheel, "the wheel has no lens copy of its numbers with a filter");
+      ok(r.mapPx >= r.dpr - .01, `the lens map is drawn at ${r.mapPx} px per CSS px on a ${r.dpr}x screen`);
+      ok(!r.restCopy && !r.restLensing, "a lens copy is on screen at rest");
+      ok(r.seen >= 4 && r.peak > 1, `the toggle did not bend while its colour moved (${r.seen} samples, peak ${r.peak})`);
+      ok(r.doubled === 0, `the toggle's own words showed under the bent copy (${r.doubled} samples)`);
+      ok(r.drift < 1, `the copy's words sat ${r.drift.toFixed(1)} px off the toggle's words`);
+      ok(!r.afterCopy && !r.afterLensing, "the lens stayed after the toggle settled");
+      if (r.tabSeen !== undefined) { ok(r.tabSeen >= 3 && r.tabPeak > 1, `the tabs did not bend while the fill moved (${r.tabSeen} samples, peak ${r.tabPeak})`); ok(r.tabOff < 1, `the tab copy sat ${r.tabOff.toFixed(1)} px off the tabs`); }
+      if (r.wRest !== undefined) { ok(!r.wRest, "the wheel is bent at rest"); ok(r.wBent >= 4, `the wheel did not bend while turning (${r.wBent} frames)`); ok(!r.wAfter, "the wheel stayed bent after it stopped"); }
       await ctx.close();
     },
   },
@@ -2773,7 +2799,7 @@ const CHECKS = [
         // half phones: the fade is short, and the three stories Max named draw a whole phone
         out.fade = CROP_FADE <= 12;
         // and the parts they show sit clear of the fade (a whole phone, or above the fade of a half one)
-        const clear = d => { if (!d.classList.contains("crop7")) return true; const b = d.getBoundingClientRect(), k = b.height / d.offsetHeight, H = d.clientHeight, cut = +d.dataset.cut || CROP_CUT, top = d.classList.contains("ctop7"), edge = top ? b.top + (H - cut - CROP_FADE) * k : b.top + (cut + CROP_FADE) * k; return [...d.querySelectorAll(".tgt7:not(.gone7), .new7, .pd7, .show7")].every(e => { const r = e.getBoundingClientRect(); return r.height < 2 || (top ? r.bottom <= edge + r.height / 3 : r.top >= edge - r.height / 3); }); };
+        const clear = d => { if (!d.classList.contains("crop7")) return true; const b = d.getBoundingClientRect(), k = b.height / d.offsetHeight, H = d.clientHeight, cut = +d.dataset.cut || CROP_CUT, top = d.classList.contains("ctop7"), edge = top ? b.top + (H - cut - CROP_FADE) * k : b.top + (cut + CROP_FADE) * k; return [...d.querySelectorAll(".tgt7:not(.gone7), .new7, .pd7, .show7")].every(e => { const r = e.getBoundingClientRect(); return r.height < 2 || (top ? r.bottom <= edge + 2 : r.top >= edge - 2); }); };
         for (const k of ["morphe_post_image_download", "morphe_shorts_autoplay_background", "morphe_hide_album_cards", "morphe_hide_shorts_notifications"]) out[k] = (await go(k, 1600)).every(clear);
         // chapter skip: one finger on each side
         { const d = (await go("morphe_disable_chapter_skip_double_tap", 500))[0], b = d.getBoundingClientRect(); const xs = [...d.querySelectorAll(".finger")].map(f => (f.getBoundingClientRect().left + f.getBoundingClientRect().width / 2 - b.left) / b.width); out.fingers = xs.length >= 2 && Math.min(...xs) < .35 && Math.max(...xs) > .65; }
@@ -2794,8 +2820,8 @@ const CHECKS = [
     },
   },
   {
-    name: "swipe-zone-preview-fades-out-completely",
-    report: "Nov 29 (15:14): Press for Swipe zone preview flashed in a loop and its fade out was never complete",
+    name: "swipe-zone-preview-flashes-dimming",
+    report: "Nov 29 (15:14, then 17:11): Press for Swipe zone preview flashed in a loop and its fade out was never complete; then: flash faster, and dim rather than fade out completely",
     async run() {
       const { p, ctx } = await open();
       const r = await p.evaluate(async () => {
@@ -2803,10 +2829,71 @@ const CHECKS = [
         const o = []; for (let i = 0; i < 70; i++) { await new Promise(r => setTimeout(r, 50)); const zs = [...document.querySelectorAll("#stage .zones")]; o.push(zs.length ? Math.max(...zs.map(z => +getComputedStyle(z).opacity)) : 0); }
         return o;
       });
-      const clear = r.filter(v => v < .02).length, mids = r.filter(v => v > .1 && v < .9).length;
-      ok(clear >= 6, `the zones never go fully clear between plays (${clear} clear samples)`);
-      ok(mids >= 4, `the zones snap instead of fading (${mids} mid samples)`);
+      const low = Math.min(...r.slice(4)), mids = r.filter(v => v > .45 && v < .9).length;
+      let peaks = 0; for (let i = 1; i < r.length; i++) if (r[i] > .95 && r[i - 1] <= .95) peaks++;
+      ok(low > .2, `the zones fade out completely between flashes (down to ${low.toFixed(2)})`);
+      ok(low < .5, `the zones do not dim between flashes (lowest ${low.toFixed(2)})`);
+      ok(peaks >= 4, `the zones flash only ${peaks} times in 3.5 s`);
+      ok(mids >= 4, `the zones snap instead of easing (${mids} mid samples)`);
       await ctx.close();
+    },
+  },
+  {
+    name: "stories-fixed-nov29-eve",
+    report: "Nov 29 (17:11): Double-tap chapter skip lost its two taps, Auto hide skip button hid at once, Skip live Shorts moved on as slowly as a finger, Autoplay in background was incomplete, Push notifications ran off the phone",
+    async run() {
+      const { p, ctx, errors } = await open();
+      const r = await p.evaluate(async () => {
+        const wait = ms => new Promise(r => setTimeout(r, ms));
+        const play = async k => { setPicker(false); goToSetting(k); await wait(300); select(k, "list"); };
+        const out = {};
+        // two fingers, each tapping twice (a tap restarts the finger's "tap" class)
+        await play("morphe_disable_chapter_skip_double_tap");
+        const taps = new Map(), obs = new MutationObserver(ms => ms.forEach(m => { const e = m.target; if (e.classList.contains("finger") && e.classList.contains("tap") && !(m.oldValue || "").includes("tap")) taps.set(e, (taps.get(e) || 0) + 1); }));
+        obs.observe(document.querySelector("#canvas"), { subtree: true, attributes: true, attributeFilter: ["class"], attributeOldValue: true });
+        await wait(1600); obs.disconnect(); out.taps = [...taps.values()].filter(n => n >= 2).length;
+        // the skip button stays up a while on the On phone before it fades (frame timeline)
+        await play("morphe_sb_auto_hide_skip_button");
+        const t0 = performance.now(); let gone = null, offGone = false;
+        for (let i = 0; i < 50 && gone == null; i++) { await wait(150); const sk = [...document.querySelectorAll("#canvas .sk")]; if (sk.length === 2) { if (+getComputedStyle(sk[1]).opacity < .5) gone = performance.now() - t0; if (+getComputedStyle(sk[0]).opacity < .5) offGone = true; } }
+        out.skipShown = gone; out.offGone = offGone;
+        // the automatic move to the next Short takes half the finger's swipe
+        await play("morphe_skip_live_shorts"); await wait(200);
+        const durs = new Set(); const o2 = new MutationObserver(ms => ms.forEach(m => { const t = m.target.style.transition.match(/transform (\d+)ms/); if (t) durs.add(+t[1]); }));
+        o2.observe(document.querySelector("#canvas"), { subtree: true, attributes: true, attributeFilter: ["style"] }); await wait(2600); o2.disconnect();
+        out.shortDurs = [...durs].sort((a, b) => a - b);
+        // Autoplay in background: On shows the next Shorts' names, Off keeps the same one and shows the loop mark
+        await play("morphe_shorts_autoplay_background"); let names = new Set(), loop = false;
+        for (let i = 0; i < 45; i++) { await wait(130); const ps = document.querySelectorAll("#canvas .pip7"); if (ps.length === 2) { ps[1].querySelectorAll(".pv8 b").forEach(b => names.add(b.parentElement.textContent)); if (ps[0].querySelector(".lp7")) loop = true; if (ps[0].querySelectorAll(".pv8").length !== 1) loop = "two"; } }
+        out.apNames = names.size; out.apLoop = loop;
+        // Push notifications: the cards stay inside the phone
+        await play("morphe_hide_shorts_notifications"); await wait(1300);
+        const d = document.querySelector("#canvas .dev"), R = d.getBoundingClientRect();
+        out.notifOver = Math.max(...[...d.querySelectorAll("b")].map(b => b.parentElement.parentElement.getBoundingClientRect().right - R.right));
+        return out;
+      });
+      ok(r.taps >= 2, `the chapter skip's fingers did not both tap twice (${r.taps} of 2)`);
+      ok(r.skipShown != null && r.skipShown > 2000, `the On phone's Skip button hid after ${r.skipShown == null ? "never" : Math.round(r.skipShown) + " ms"} (it should stay over 2 s)`);
+      ok(!r.offGone, "the Off phone's Skip button hid");
+      ok(r.shortDurs.length >= 2 && r.shortDurs[0] * 2 <= r.shortDurs[r.shortDurs.length - 1] + 1, `the automatic move is not twice as fast as the finger's swipe: ${r.shortDurs.join(", ")} ms`);
+      ok(r.apNames >= 3, `Autoplay in background On did not move through the next Shorts (${r.apNames} names)`);
+      ok(r.apLoop === true, `Autoplay in background Off did not loop the same Short under a loop mark (${r.apLoop})`);
+      ok(r.notifOver <= 1, `the push notification cards run ${r.notifOver.toFixed(0)} px past the phone`);
+      ok(!errors.length, `page errors: ${errors.join("; ")}`);
+      await ctx.close();
+    },
+  },
+  {
+    name: "no-code-after-line-comments",
+    report: "Nov 29 (17:11): Double-tap chapter skip's taps were written after a // comment on the same line and never ran",
+    async run() {
+      const fs = require("fs"), path = require("path"), dir = path.join(__dirname, "../../web/js"), bad = [];
+      for (const f of fs.readdirSync(dir).filter(f => f.endsWith(".js"))) fs.readFileSync(path.join(dir, f), "utf8").split("\n").forEach((l, i) => {
+        const c = l.search(/(^|[\s;)}])\/\/ /); if (c < 0) return; const tail = l.slice(c);
+        // a step or call written after the comment: "at(350, () => {", "fingerTo(f, ...);"
+        if (/\b(at|later|dT|setTimeout|fingerTo|tapF)\(\d*[^)]*\)\s*=>|\);\s*(at|later|dT|fingerTo|tapF)\(/.test(tail) && /=> \{[^}]*\}\);/.test(tail)) bad.push(`${f}:${i + 1}`);
+      });
+      ok(!bad.length, `code after a // comment never runs: ${bad.join(", ")}`);
     },
   },
   {

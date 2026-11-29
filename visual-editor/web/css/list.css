@@ -125,7 +125,7 @@ input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer
 .ctl.lch2.one { grid-template-columns: minmax(0, 1fr); gap: 4px; }
 .lchc { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; min-height: 34px; }
 .lchn { flex: 1; min-width: 0; font-size: calc(14px * var(--tx, 1)); color: var(--m-on); }
-.lch2 .lt7 { height: 30px; font-size: calc(11px * var(--tx, 1)); } .lch2 .lt7 > span, .lch2 .lt7 .lzi > span { min-width: 30px; padding: 0 calc(5px - (var(--tx, 1) - 1) * 12px); }
+.lch2 .lt7 { height: 30px; font-size: calc(11px * var(--tx, 1)); } .lch2 .lt7 > span { min-width: 30px; padding: 0 calc(5px - (var(--tx, 1) - 1) * 12px); }
 .ctl.lst, .fallback .ctl.lst { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 6px; align-items: center; }
 /* every chip is as wide as the widest one (fitPills sets the columns); text centred, remove button at the end */
 .lchip { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px; min-width: 0; height: 30px; padding: 0 2px 0 8px; border-radius: 15px; background: var(--m-c-highest); color: var(--m-on); font-size: calc(13px * var(--tx, 1)); font-variant-numeric: tabular-nums; text-align: center; white-space: nowrap; overflow: hidden; }

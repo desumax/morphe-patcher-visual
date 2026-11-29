@@ -62,7 +62,8 @@
     }
     // faded (Max, Nov 29: Push notifications, Autoplay in background, Download post images): what a story shows
     // (its marked part, a new item, the finger's target) lies in the faded end of a half phone (.crop7), where
-    // the mask dims it. The part counts when more than a third of it is past the start of the fade.
+    // the mask dims it. Any part of it past the start of the fade counts (2 px of slack): a third let the push
+    // notifications sit half dimmed (Max, Nov 29 17:11: "still too hidden").
     s.faded = [];
     for (const [, root] of roots) for (const dev of root.querySelectorAll(".dev.crop7.port")) {
       const cut = +dev.dataset.cut || 44, fade = 12, H = dev.clientHeight, top = dev.classList.contains("ctop7"), d = dev.getBoundingClientRect(), k = d.height / (dev.offsetHeight || 1);
@@ -70,7 +71,20 @@
       for (const el of dev.querySelectorAll(".tgt7:not(.gone7), .new7, .pd7, .show7")) {
         const r = el.getBoundingClientRect(); if (r.height < 2 || r.width < 2 || getComputedStyle(el).visibility === "hidden") continue;
         const over = top ? r.bottom - Math.max(edge, r.top) : Math.min(edge, r.bottom) - r.top;
-        if (over > r.height / 3 + .5) s.faded.push(`${(el.textContent || el.className).trim().slice(0, 28)}`);
+        if (over > 2) s.faded.push(`${(el.textContent || el.className).trim().slice(0, 28)}`);
+      }
+    }
+    // overrun (Max, Nov 29 17:11: the push notification cards ran off the phone's right side): a line meant to
+    // end in "…" whose box, or the box holding it, grew wider than the phone, so the phone cut it instead. A
+    // carousel's or chip row's cards running off the edge on purpose stay narrower than the phone.
+    s.overrun = [];
+    for (const [, root] of roots) for (const dev of root.querySelectorAll(".dev")) {
+      const d = dev.getBoundingClientRect(), dw = dev.clientWidth * (d.width / (dev.offsetWidth || 1));
+      for (const el of dev.querySelectorAll("*")) {
+        if (getComputedStyle(el).textOverflow !== "ellipsis") continue;
+        const r = el.getBoundingClientRect(); if (r.width < 1 || r.left >= d.right || r.right <= d.right + 1) continue;
+        const pw = el.parentElement ? el.parentElement.getBoundingClientRect().width : 0;
+        if (r.width > dw || pw > dw) s.overrun.push((el.textContent || "").trim().slice(0, 28));
       }
     }
     for (const [rootName, root] of roots) {
@@ -260,6 +274,7 @@
     }
     ss.forEach((s, i) => {
       for (const d of s.faded || []) add("faded", s.t, `a shown part lies in the phone's faded end: ${d}`, "fail", d);
+      for (const d of s.overrun || []) add("overrun", s.t, `a line meant to end in "…" runs past the phone's edge: ${d}`, "fail", d);
       for (const d of s.squashed || []) add("squashed", s.t, `a fixed-size box is squashed: ${d}`, "fail", d.replace(/ drawn .*/, ""));
       // clipped text: a pill, label or caption cut by its phone or by the preview box
       for (const it of s.items) {
