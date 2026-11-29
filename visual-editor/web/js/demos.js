@@ -386,6 +386,10 @@ function stillHud() {
 const LIVE_HUD = {
   morphe_swipe_overlay_background_opacity: stillHud, morphe_swipe_text_overlay_size: stillHud,
   morphe_swipe_zone_width: () => swipeZones(0, true), morphe_swipe_speed_zone_height: () => swipeZones(0, true),
+  // a progress colour while it is picked: the overlay stays up, half full, in that colour (colorLive, press.js)
+  morphe_swipe_overlay_progress_volume_color: () => swipeDemo("right", "VOLUME", "", true),
+  morphe_swipe_overlay_progress_brightness_color: () => swipeDemo("left", "BRIGHTNESS", "", true),
+  morphe_swipe_overlay_progress_speed_color: () => swipeDemo("right", "SPEED", "", true),
 };
 function startDemo(k) {
   stopDemo();

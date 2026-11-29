@@ -5909,11 +5909,9 @@
    "patchDescription": null,
    "sourceFile": "patches/src/main/kotlin/app/morphe/patches/youtube/layout/theme/ThemePatch.kt",
    "locationConfidence": "variable",
-   "availability": "(U(\"get\").U(\"isCustom\"))",
-   "availabilityParents": [],
-   "availabilityUnknown": [
-    "get()",
-    "isCustom()"
+   "availability": "((S(\"morphe_theme_color_dark\") === \"CUSTOM\"))",
+   "availabilityParents": [
+    "morphe_theme_color_dark"
    ]
   },
   {
@@ -6025,11 +6023,9 @@
    "patchDescription": null,
    "sourceFile": "patches/src/main/kotlin/app/morphe/patches/youtube/layout/theme/ThemePatch.kt",
    "locationConfidence": "variable",
-   "availability": "(U(\"get\").U(\"isCustom\"))",
-   "availabilityParents": [],
-   "availabilityUnknown": [
-    "get()",
-    "isCustom()"
+   "availability": "((S(\"morphe_theme_color_light\") === \"CUSTOM\"))",
+   "availabilityParents": [
+    "morphe_theme_color_light"
    ]
   },
   {

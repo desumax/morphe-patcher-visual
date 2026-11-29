@@ -621,7 +621,7 @@ function controlFor(k) {
   if (p.type === "string") {
     // Morphe opens the system file picker for these; the preview does the same (FILE_PICK: what each one takes)
     if (p.widget === "NonInteractivePreference" && /_file$/.test(k)) { const fp = FILE_PICK[k] || FILE_PICK.image; return `<div class="ctl side"><label class="opt filepick" ${dis ? 'aria-disabled="true"' : ""}>${I(fp.icon)}${v ? "Change " + fp.word : "Choose " + fp.word}<input type="file" accept="${fp.accept}" data-file="${k}" ${dis} hidden></label>${v ? `<span class="val">${esc(v)}</span>` : ""}</div>`; }
-    if (/color/.test(k) && /^#/.test(String(v))) return `<div class="ctl side"><input type="color" value="#${String(v).slice(-6)}" data-set="${k}" ${dis} aria-label="${esc(shownTitle(k))}"><span class="val">${esc(v)}</span></div>`;
+    if (isColor(k)) return `<div class="ctl side"><button class="colpill" data-color="${k}" style="--c:${colCss(v)}" ${dis} aria-label="${esc(shownTitle(k))}: ${esc(v)}"></button><span class="val" data-val-of="${k}">${esc(v)}</span></div>`;
     if (isListBox(k)) return listBox(k, dis);
     return `<div class="ctl"><input type="text" value="${esc(v)}" data-set="${k}" ${dis} aria-label="${esc(shownTitle(k))}"></div>`;
   }
@@ -809,6 +809,66 @@ function choiceDialog(k) {
     list.querySelectorAll(".chopt").forEach(x => x.setAttribute("aria-selected", String(x === b))); tapFeel("tick");
     setTimeout(() => { closeDialog(); ensureMod(); const before = state[k]; setPref(k, coerce(k, b.dataset.chv)); afterChange(k, before); }, 140);
   };
+}
+// ---------- Colour settings (Max, Nov 29: "Translated text color" opened the phone's plain white colour box, and the
+// preview could not be followed while the colour changed). One picker for every colour setting, in the editor's
+// dialog design, grown from the colour pill like every popup. It sits under the preview, which stays in view and
+// undimmed, and every move of a knob is drawn there at once (colorLive, press.js). Its parts follow Morphe's own
+// colour picker: a saturation and brightness square, a hue bar, an opacity bar for the colours Morphe stores with
+// opacity (#AARRGGBB), and the hex value. Cancel, Back or a tap beside it put the colour back.
+const isColor = k => PREF[k] && PREF[k].type === "string" && /color/.test(k) && /^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(String(PREF[k].default ?? ""));
+// #RRGGBB or #AARRGGBB (Android's order) as CSS
+const colCss = v => { const m = /^#([0-9a-f]{2})?([0-9a-f]{6})$/i.exec(String(v || "")); return m ? "#" + m[2] + (m[1] || "") : "#000"; };
+const hsv2rgb = (h, s, v) => { const f = n => { const k = (n + h / 60) % 6; return Math.round(255 * (v - v * s * Math.max(0, Math.min(k, 4 - k, 1)))); }; return [f(5), f(3), f(1)]; };
+function rgb2hsv(r, g, b) {
+  r /= 255; g /= 255; b /= 255; const mx = Math.max(r, g, b), d = mx - Math.min(r, g, b);
+  const h = d ? 60 * (mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4) : 0;
+  return [h, mx ? d / mx : 0, mx];
+}
+const hex2 = n => n.toString(16).padStart(2, "0").toUpperCase();
+function colorPop(k) {
+  const before = state[k], alpha = String(PREF[k].default).length === 9, m = /^#([0-9a-f]{2})?([0-9a-f]{6})$/i.exec(String(V(k) || PREF[k].default));
+  const n = parseInt(m[2], 16), c = { a: m[1] ? parseInt(m[1], 16) : 255 }; [c.h, c.s, c.v] = rgb2hsv(n >> 16, (n >> 8) & 255, n & 255);
+  const hex = () => "#" + (alpha ? hex2(c.a) : "") + hsv2rgb(c.h, c.s, c.v).map(hex2).join("");
+  openDialog(`<h2 id="dlgTitle">${esc(shownTitle(k))}</h2><div class="cpk">
+      <div class="cpsv" data-cp="sv" role="slider" aria-label="Saturation and brightness"><i class="cpknob"></i></div>
+      <div class="cpbar cphue" data-cp="h" role="slider" aria-label="Hue"><i class="cpknob"></i></div>
+      ${alpha ? `<div class="cpbar cpalpha" data-cp="a" role="slider" aria-label="Opacity"><i class="cpknob"></i></div>` : ""}
+      <div class="cprow"><span class="cpsw" title="Before" style="--c:${colCss(before ?? PREF[k].default)}"></span><span class="cpsw now"></span><input class="cphex" id="cpHex" spellcheck="false" autocomplete="off" maxlength="${alpha ? 9 : 7}" aria-label="Hex colour"></div>
+    </div>
+    <div class="acts cpacts"><button class="dbtn primary" id="cpOk">OK</button><button class="dbtn tonal" id="dBack">Cancel</button><button class="dbtn text" id="cpDef">Default</button></div>`, { low: true });
+  const box = $("dlgBox"), pk = box.querySelector(".cpk"), hx = $("cpHex");
+  const draw = (typed) => {
+    const [r, g, b] = hsv2rgb(c.h, c.s, c.v), col = `rgb(${r},${g},${b})`;
+    pk.style.setProperty("--hue", `hsl(${c.h},100%,50%)`); pk.style.setProperty("--rgb", col); pk.style.setProperty("--now", `rgba(${r},${g},${b},${(c.a / 255).toFixed(3)})`);
+    pk.style.setProperty("--sx", c.s); pk.style.setProperty("--vy", 1 - c.v); pk.style.setProperty("--hx", c.h / 360); pk.style.setProperty("--ax", c.a / 255);
+    if (!typed) hx.value = hex();
+  };
+  const apply = () => { draw(); colorLive(k, hex(), before); };
+  draw();
+  // knobs: a press anywhere on a square or bar puts its knob there, a drag moves it (the page never scrolls under it)
+  pk.addEventListener("pointerdown", e => {
+    const part = e.target.closest("[data-cp]"); if (!part) return;
+    e.preventDefault(); part.setPointerCapture(e.pointerId); tapFeel("tick");
+    const move = ev => {
+      const r = part.getBoundingClientRect(), x = Math.max(0, Math.min(1, (ev.clientX - r.left) / r.width)), y = Math.max(0, Math.min(1, (ev.clientY - r.top) / r.height)), w = part.dataset.cp;
+      if (w === "sv") { c.s = x; c.v = 1 - y; } else if (w === "h") c.h = Math.min(359.9, x * 360); else c.a = Math.round(x * 255);
+      // a colour that was fully see-through (Border color is by default) becomes visible once it is picked
+      if (w !== "a" && alpha && c.a === 0) c.a = 255;
+      apply();
+    };
+    move(e);
+    part.onpointermove = move; part.onpointerup = part.onpointercancel = () => { part.onpointermove = part.onpointerup = part.onpointercancel = null; };
+  });
+  hx.addEventListener("input", () => {
+    const t = hx.value.trim().replace(/^#?/, "#"), mm = alpha ? /^#([0-9a-f]{2})?([0-9a-f]{6})$/i.exec(t) : /^#()([0-9a-f]{6})$/i.exec(t); if (!mm) return;
+    const nn = parseInt(mm[2], 16); [c.h, c.s, c.v] = rgb2hsv(nn >> 16, (nn >> 8) & 255, nn & 255); if (alpha && mm[1]) c.a = parseInt(mm[1], 16);
+    draw(true); colorLive(k, hex(), before);
+  });
+  dlgOnClose = () => { colorLive(k, before, before, true); };
+  $("dBack").onclick = closeDialog;
+  $("cpDef").onclick = () => { const d = String(PREF[k].default), nn = parseInt(d.slice(-6), 16); [c.h, c.s, c.v] = rgb2hsv(nn >> 16, (nn >> 8) & 255, nn & 255); c.a = d.length === 9 ? parseInt(d.slice(1, 3), 16) : 255; tapFeel("tick"); apply(); };
+  $("cpOk").onclick = () => { dlgOnClose = null; closeDialog(); colorLive(k, hex(), before, true); };
 }
 function importExportDialog() {
   openDialog(`<h2 id="dlgTitle">Import / Export</h2><textarea class="iex" id="iexText" spellcheck="false" autocomplete="off"></textarea>
@@ -2160,9 +2220,18 @@ function cardPlay(frames, o, done) {
 // taking its place): a question that was asked before a change counts as answered "no" (confirmChange).
 let dlgOnClose = null;
 function dlgLeft() { const f = dlgOnClose; dlgOnClose = null; if (f) f(); }
-function openDialog(html) {
+// o.low: the dialog sits under the preview, which stays in view and undimmed (the colour picker: the colour is
+// followed in the preview while it is picked)
+function openDialog(html, o = {}) {
   dlgLeft();
   const dlg = $("dlg"), box = $("dlgBox"), was = dlg.classList.contains("open");
+  dlg.classList.toggle("low", !!o.low);
+  if (o.low) {
+    // the preview above the list: the dialog under it; the preview beside the list (wide layouts): over the list's column
+    const D = dlg.getBoundingClientRect(), S = $("stick").getBoundingClientRect(), L = $("list").getBoundingClientRect(), k = D.height / (dlg.offsetHeight || 1) || 1, side = L.left >= S.right - 1;
+    dlg.style.setProperty("--dlg-top", side ? "0px" : Math.max(0, Math.round((S.bottom - D.top) / k)) + "px");
+    dlg.style.setProperty("--dlg-left", side ? Math.max(0, Math.round((L.left - D.left) / k)) + "px" : "0px");
+  }
   let r = null;
   if (!was) {
     cardStop();

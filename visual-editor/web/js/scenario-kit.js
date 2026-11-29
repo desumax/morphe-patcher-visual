@@ -1174,7 +1174,7 @@ const LC_MSGS = [[1, "yuki", "綺麗！", "Pretty!"], [2, "lars", "Så fint!", "
 const cssColor = c => { c = String(c || ""); return /^#[0-9a-f]{8}$/i.test(c) ? "#" + c.slice(3) + c.slice(1, 3) : c; };
 function lcChat(o = {}) {
   const tr = !!o.tr, bold = o.bold ?? !!V("morphe_live_chat_translate_bold"), copy = o.copy ?? !!V("morphe_live_chat_translate_copy_button");
-  const color = (o.color ?? !!V("morphe_live_chat_translate_use_color")) ? cssColor(V("morphe_live_chat_translate_color") || "#38BDF8") : "";
+  const color = (o.color ?? !!V("morphe_live_chat_translate_use_color")) ? cssColor(o.hex || V("morphe_live_chat_translate_color") || "#38BDF8") : "";
   const style = String(V("morphe_live_chat_translate_style") || "ORIGINAL_AND_TRANSLATED");
   return `<div class="lc7" style="display:grid;gap:6px">${LC_MSGS.map(([c, n, orig, t]) => {
     const tt = `<span class="lt8" style="${color ? `color:${color};` : ""}${bold ? "font-weight:700;" : ""}">${style === "TRANSLATED_ONLY" ? t : `(${t})`}</span>`;
@@ -1202,6 +1202,12 @@ scen("comments", "live_chat_translate_use_color", (box, on) => {
   const dev = box.querySelector(".dev");
   at(150, () => { if (on) dev.querySelectorAll(".lt8").forEach(e => e.animate([{ opacity: .45 }, { opacity: 1 }], { duration: 300 })); });
   return ""; // the drawn chat says it; no caption
+});
+// the colour itself: the translated chat in it, redrawn at once while the colour is picked (Max, Nov 29: the
+// preview showed the comments sheet, without any live chat, so the colour could not be followed)
+scen("comments", "live_chat_translate_color", (box, v) => {
+  box.innerHTML = lcPage(lcChat({ tr: true, color: true, hex: v }));
+  return "";
 });
 scen("comments", "live_chat_translate_copy_button", (box, on) => {
   box.innerHTML = lcPage(lcChat({ tr: true, copy: on }));

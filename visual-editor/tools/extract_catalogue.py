@@ -270,6 +270,8 @@ def _java_expr_to_js(expr, locals_, helpers, unknown):
 ENUM_METHODS = {
     # MiniplayerPatch.MiniplayerType.isModern(): types with a modernPlayerType
     "isModern": '["MODERN_1","MODERN_2","MODERN_3","MODERN_4","MODERN_5","MINIMAL_BAR","MINIMAL_BAR_2"].includes(X)',
+    # ThemeColorPatch.ThemeColor.isCustom(): kind() == Kind.CUSTOM, only the CUSTOM value of either theme
+    "isCustom": '(X == "CUSTOM")',
 }
 
 def load_availability():
@@ -292,12 +294,18 @@ def load_availability():
             loc = {lm.group(1): lm.group(2) for lm in re.finditer(r'\w+ (\w+) = ([^;]+);', ib)}
             r = re.search(r'return ([^;]+);', ib)
             unknown = []
-            js = _java_expr_to_js(r.group(1), loc, helpers, unknown) if r and ib.count("return") == 1 else "true"
+            cm = re.search(r'%s\(\s*[\w<>?,. ]+ (\w+)\s*\)' % m.group(1), body)
+            fm = re.search(r'this\.(\w+)\s*=\s*%s' % cm.group(1), body) if cm else None
+            param = fm.group(1) if fm else (cm.group(1) if cm else None)
+            src = r.group(1) if r else ""
+            # a setting handed to the class (ThemeColorCustomAvailability(THEME_COLOR_DARK)): param.get() is that
+            # setting's value, bound per setting in bind() below (it used to become U("get"), always true)
+            if param: src = re.sub(r'\b(?:this\.)?%s\.get\(\)' % re.escape(param), 'S("@param@")', src)
+            js = _java_expr_to_js(src, loc, helpers, unknown) if r and ib.count("return") == 1 else "true"
             pm = re.search(r'getParentSettings\(\)\s*\{([^}]*)\}', body)
             parents = [FIELD_TO_KEY[t] for t in re.findall(r'\.([A-Z0-9_]+)\b', pm.group(1)) if t in FIELD_TO_KEY] if pm else []
-            cm = re.search(r'%s\(\s*\w+ (\w+)\s*\)' % m.group(1), body)
-            fm = re.search(r'this\.(\w+)\s*=\s*%s' % cm.group(1), body) if cm else None
-            rules[m.group(1)] = {"js": js, "parents": parents, "unknown": unknown, "param": (fm.group(1) if fm else (cm.group(1) if cm else None))}
+            if pm and param and re.search(r'\b%s\b' % re.escape(param), pm.group(1)): parents.append("@param@")
+            rules[m.group(1)] = {"js": js, "parents": parents, "unknown": unknown, "param": param}
     return rules
 
 AVAILABILITY = load_availability()
@@ -616,11 +624,13 @@ for key, p in PREFS.items():
     def bind(a, r):
         js, arg = r["js"], s.get("availabilityArgs", {}).get(a)
         if r.get("param") and arg: js = re.sub(r'\b%s\b' % r["param"], '"%s"' % arg, js)
+        if "@param@" in js: js = js.replace("@param@", FIELD_TO_KEY.get(arg, "")) if arg in FIELD_TO_KEY else "true"
         return js
     if rules:
         item["availability"] = " && ".join("(" + bind(a, r) + ")" for a, r in rules)
+        args = s.get("availabilityArgs", {})
+        item["availabilityParents"] = sorted({(FIELD_TO_KEY.get(args.get(a), "") if k == "@param@" else k) for a, r in rules for k in r["parents"]} - {""})
         rules = [r for _, r in rules]
-        item["availabilityParents"] = sorted({k for r in rules for k in r["parents"]})
         unk = [u for r in rules for u in r["unknown"]]
         if unk: item["availabilityUnknown"] = unk
     catalogue.append(item)

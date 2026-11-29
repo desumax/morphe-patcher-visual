@@ -73,10 +73,9 @@ html:not(.touchwait) .goto:active { transform: scale(.96); }
 input[type=number] { -moz-appearance: textfield; appearance: textfield; }
 input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 .row .ctl.side input[type=number] { width: 64px; height: 30px; text-align: center; padding: 0 8px; border-radius: 999px; }
-.row .ctl.side input[type=color] { -webkit-appearance: none; appearance: none; width: 44px; height: 26px; padding: 0; border: 0; border-radius: 999px; background: none; cursor: pointer; overflow: hidden; }
-.row .ctl.side input[type=color]::-webkit-color-swatch-wrapper { padding: 0; }
-.row .ctl.side input[type=color]::-webkit-color-swatch { border: 1px solid rgba(255,255,255,.25); border-radius: 999px; }
-.row .ctl.side input[type=color]::-moz-color-swatch { border: 1px solid rgba(255,255,255,.25); border-radius: 999px; }
+/* colour settings: a pill of the colour (a checkerboard shows through what is see-through); it opens colorPop (list.js) */
+.colpill { --chk: conic-gradient(#bbb 25%, #eee 0 50%, #bbb 0 75%, #eee 0) 0 0 / 10px 10px; width: 44px; height: 26px; padding: 0; border: 1px solid rgba(255,255,255,.25); border-radius: 999px; background: linear-gradient(var(--c), var(--c)), var(--chk); cursor: pointer; flex: none; }
+.colpill:disabled { opacity: .38; cursor: default; }
 .row .ctl.side .val { min-width: 0; text-align: center; font-size: 9.5px; line-height: 1.1; }
 .ctl .opt { border: 1px solid var(--m-outline-var); background: transparent; border-radius: 999px; height: auto; min-height: 30px; max-width: 100%; padding: 5px 12px; line-height: 1.2; overflow-wrap: anywhere; text-align: center; font-size: 12px; cursor: pointer; color: var(--m-on); transition: background var(--dur) var(--ease); }
 /* option pills sit in a grid whose columns fitOpts works out from the labels and the width */
@@ -386,3 +385,28 @@ body:has(#app.vediting) :is(#devTourBtn, #devTour) { visibility: hidden; }
    it is at most as tall as the space inside the scrim, and its contents scroll */
 .dlgscrim > .dlg { max-height: 100%; box-sizing: border-box; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
 @media (orientation: landscape) and (max-height: 520px) { .dlgscrim { padding: 12px 24px; } }
+
+/* The colour picker (colorPop, list.js). .low: it sits under the preview, which stays in view and undimmed; beside the
+   preview (wide layouts) it sits over the list's column. */
+.dlgscrim.low { place-items: end center; padding-top: calc(var(--dlg-top, 0px) + 8px); padding-left: calc(var(--dlg-left, 0px) + 12px); padding-right: 12px; padding-bottom: 12px; }
+.dlgscrim.low::before { top: var(--dlg-top, 0px); left: var(--dlg-left, 0px); }
+.dlgscrim.low > .dlg { padding: 16px 18px; display: flex; flex-direction: column; }
+.dlgscrim.low > .dlg > h2 { flex: none; margin-bottom: 4px; }
+.dlgscrim.low > .dlg > .acts { flex: none; }
+/* short room under the preview: the colour square gives up height first, down to 64px */
+.dlgscrim.low .cpk { flex: 0 1 auto; min-height: 0; grid-template-rows: minmax(64px, 150px); grid-auto-rows: auto; }
+.dlgscrim.low .cpsv { height: auto; }
+.dlg .cpk { --chk: conic-gradient(#bbb 25%, #eee 0 50%, #bbb 0 75%, #eee 0) 0 0 / 12px 12px; display: grid; gap: 12px; margin: 4px 0 14px; touch-action: none; user-select: none; -webkit-user-select: none; }
+.dlg .cpsv { position: relative; height: clamp(96px, 22vh, 150px); border-radius: var(--r-m, 12px); background: linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, var(--hue)); cursor: crosshair; }
+.dlg .cpbar { position: relative; height: 22px; border-radius: 999px; cursor: pointer; }
+.dlg .cphue { background: linear-gradient(to right, red, #ff0 17%, lime 33%, cyan 50%, blue 67%, #f0f 83%, red); }
+.dlg .cpalpha { background: linear-gradient(to right, transparent, var(--rgb)), var(--chk); }
+.dlg .cpknob { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; box-sizing: border-box; border: 3px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.35), 0 2px 6px rgba(0,0,0,.4); background: var(--rgb); pointer-events: none; }
+.dlg .cpsv .cpknob { left: calc(var(--sx) * 100%); top: calc(var(--vy) * 100%); }
+.dlg .cphue .cpknob { left: calc(var(--hx) * 100%); top: 50%; background: var(--hue); }
+.dlg .cpalpha .cpknob { left: calc(var(--ax) * 100%); top: 50%; background: linear-gradient(var(--now), var(--now)), var(--chk); }
+.dlg .cprow { display: flex; align-items: center; gap: 10px; }
+.dlg .cpsw { width: 36px; height: 36px; border-radius: 50%; flex: none; box-shadow: inset 0 0 0 1px rgba(255,255,255,.25); background: linear-gradient(var(--c), var(--c)), var(--chk); }
+.dlg .cpsw.now { --c: var(--now); margin-left: -18px; box-shadow: 0 0 0 3px var(--m-c-high), inset 0 0 0 1px rgba(255,255,255,.25); }
+.dlg .cphex { flex: 1 1 auto; min-width: 0; padding: 9px 12px; border: 0; border-radius: 12px; background: var(--m-c-highest, #303134); color: var(--m-on); font: 15px/1.2 "Roboto Mono", ui-monospace, monospace; text-transform: uppercase; }
+.dlg .acts.cpacts { grid-template-columns: repeat(3, minmax(0, 1fr)); }

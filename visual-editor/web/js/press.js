@@ -215,6 +215,25 @@ $("list").addEventListener("input", e => {
     if (SCN[k] && t.type === "range") liveScenario(k, JSON.parse(t.dataset.before)); // its comparison follows the slider
   }
 });
+$("list").addEventListener("click", e => { const b = e.target.closest("[data-color]"); if (b && !b.disabled) { e.stopPropagation(); select(b.dataset.color, "list"); colorPop(b.dataset.color); } });
+// A colour while it is picked (colorPop, list.js): saved and drawn at once, like a slider's steps; done: the
+// picker closed (OK, or the colour put back), which saves it for good and settles the preview.
+let colRaf = 0, colNext = null;
+function colorLive(k, v, before, done) {
+  ensureMod(); setPref(k, v);
+  const pill = document.querySelector(`#list [data-color="${CSS.escape(k)}"]`), lab = document.querySelector(`#list [data-val-of="${CSS.escape(k)}"]`);
+  if (pill) pill.style.setProperty("--c", colCss(v)); if (lab) lab.textContent = v;
+  const run = () => {
+    colRaf = 0; const [kk, b] = colNext; colNext = null;
+    // the setting's looping demo waits while the colour is picked, so the colour stays in view (it resumes on close)
+    if (LIVE_HUD[kk] && selected === kk) { if (DEMOS[kk]) stopDemo(); LIVE_HUD[kk](); }
+    else if (SCN[kk]) { selected = kk; liveScenario(kk, b); }
+    else { if (selected !== kk) stopScenario(); selected = kk; renderStage(); highlight(kk, false); if (LIVE_HUD[kk]) LIVE_HUD[kk](); }
+  };
+  colNext = [k, before];
+  if (done) { cancelAnimationFrame(colRaf); colRaf = 0; run(); commit(); if (selected === k && DEMOS[k]) startDemo(k); if (returnTo && !sameVal(before, v)) afterChange(k, before); return; }
+  if (!colRaf) colRaf = requestAnimationFrame(run); // one redraw a frame, however fast the knob moves
+}
 $("list").addEventListener("click", e => { const b = e.target.closest("[data-selbtn]"); if (b && !b.disabled) { select(b.dataset.selbtn, "list"); choiceDialog(b.dataset.selbtn); } });
 $("list").addEventListener("change", e => {
   const t = e.target; const k = t.dataset && t.dataset.set; if (!k) return;

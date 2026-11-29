@@ -2449,6 +2449,76 @@ const CHECKS = [
     },
   },
   {
+    name: "colour-settings-picked-in-the-editor-with-the-preview-live",
+    report: "Nov 29: Translated text color opened the phone's plain white colour box, and the preview vanished so the colour could not be followed",
+    async run() {
+      const bad = [];
+      for (const page of ["index.html", "appview.html"]) {
+        const { p, f, ctx, errors } = await open(page, { touch: true });
+        const keys = await f.evaluate(() => Object.keys(PREF).filter(k => PREF[k].type === "string" && /color/.test(k) && /^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(String(PREF[k].default))));
+        ok(keys.length >= 11, `setup: only ${keys.length} colour settings found`);
+        // Morphe offers a theme's custom colour only while that theme is on Custom (ThemeColorCustomAvailability)
+        if (page === "index.html" && await f.evaluate(() => V("morphe_theme_color_dark") !== "CUSTOM" && parentsOk("morphe_theme_color_dark_custom"))) bad.push("Dark theme custom colour can be picked while the theme is not on Custom (it changes nothing there)");
+        for (const k of page === "index.html" ? keys : ["morphe_live_chat_translate_color", "morphe_custom_snackbar_stroke_color"]) {
+          // its parents on (and the theme on its custom colour), so the row can be used
+          await f.evaluate(k => {
+            setPicker(false);
+            const on = x => { for (const q of PREF[x].parents || []) { on(q.key); setPref(q.key, q.mode !== "not"); } };
+            on(k);
+            // an availability rule (S("x") === "Y"): its first choice
+            const m = /S\("(\w+)"\) === "(\w+)"/.exec(PREF[k].availability || "");
+            if (!parentsOk(k) && m) setPref(m[1], m[2]);
+            commit(); goToSetting(k);
+          }, k);
+          await sleep(1200);
+          const tag = `${page.replace(".html", "")}: ${k.replace("morphe_", "")}`;
+          const pill = await f.evaluate(k => { const r = document.querySelector(`[data-row="${k}"]`); if (!r) return { none: "no row" }; const b = r.querySelector("[data-color]"); if (!b) return { none: r.querySelector("input[type=color]") ? "the phone's own colour box (input type=color)" : "no colour control" }; if (b.disabled) return { none: "its control is disabled" };
+            // the row just under the preview (which stays on top of the list as it scrolls)
+            const sc = $("scroller"), S = $("stick").getBoundingClientRect(), R = b.getBoundingClientRect(); sc.scrollTop += R.top - (S.bottom + 60); return {}; }, k);
+          if (pill.none) { bad.push(`${tag}: ${pill.none}`); continue; }
+          await sleep(400);
+          const box = await f.evaluate(k => { const r = document.querySelector(`[data-row="${k}"] [data-color]`).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }, k);
+          const off = page === "appview.html" ? await p.evaluate(() => { const r = document.querySelector("iframe").getBoundingClientRect(); return [r.x, r.y]; }) : [0, 0];
+          await p.touchscreen.tap(off[0] + box[0], off[1] + box[1]); await sleep(500);
+          const d = await f.evaluate(() => {
+            const dlg = $("dlg"), b = $("dlgBox"), sv = b.querySelector(".cpsv"), S = $("stick").getBoundingClientRect(), B = b.getBoundingClientRect(), L = $("list").getBoundingClientRect();
+            const side = L.left >= S.right - 1, dark = parseFloat(getComputedStyle(dlg, "::before").top) || 0;
+            return { open: dlg.classList.contains("open"), sv: !!sv, under: side ? B.left >= S.right - 1 : B.top >= S.bottom - 1, undimmed: side ? (parseFloat(getComputedStyle(dlg, "::before").left) || 0) >= S.right - dlg.getBoundingClientRect().left - 2 : dark >= S.bottom - dlg.getBoundingClientRect().top - 2, svr: sv && (r => [r.x + r.width * .8, r.y + r.height * .25])(sv.getBoundingClientRect()), stage: S.height };
+          });
+          if (!d.open || !d.sv) { bad.push(`${tag}: the editor's colour picker did not open (${await f.evaluate(([x, y]) => { const e = document.elementFromPoint(x, y); return e ? e.outerHTML.slice(0, 120) : "nothing"; }, box)})`); continue; }
+          if (!d.under) bad.push(`${tag}: the picker covers the preview`);
+          if (!d.undimmed) bad.push(`${tag}: the preview is dimmed under the picker`);
+          // a drag on the colour square: the preview draws the colour while the finger is still down
+          const sx = off[0] + d.svr[0], sy = off[1] + d.svr[1];
+          const cdp = await ctx.newCDPSession(p);
+          await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: sx - 30, y: sy + 20 }] }); await sleep(60);
+          for (let i = 1; i <= 5; i++) { await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: sx - 30 + i * 6, y: sy + 20 - i * 4 }] }); await sleep(40); }
+          await sleep(450); // a background eases to its colour (.3 s)
+          const live = await f.evaluate(k => {
+            const v = String(V(k)), m = /^#([0-9a-f]{2})?([0-9a-f]{6})$/i.exec(v), n = parseInt(m[2], 16), rgb = `${n >> 16}, ${(n >> 8) & 255}, ${n & 255}`;
+            const seen = [...document.querySelectorAll("#stage *, #canvas *")].some(e => { const r = e.getBoundingClientRect(); if (r.width < 1 || r.height < 1) return false; const c = getComputedStyle(e); return [c.color, c.backgroundColor, c.borderTopColor, c.fill, c.stroke, c.backgroundImage, c.boxShadow].some(x => x && x.includes(rgb)); });
+            const pill = getComputedStyle(document.querySelector(`[data-row="${k}"] [data-color]`)).backgroundImage.includes(rgb);
+            return { v, seen, pill, alpha: m[1] || "" };
+          }, k);
+          await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); await sleep(100);
+          if (!live.seen) bad.push(`${tag}: the preview does not show the colour while it is picked (${live.v})`);
+          if (!live.pill) bad.push(`${tag}: the row's pill does not follow the colour`);
+          if (live.alpha === "00") bad.push(`${tag}: the picked colour stays fully see-through (${live.v})`);
+          // Cancel puts it back
+          const before = await f.evaluate(k => { const b = document.querySelector("#dlgBox .cpsw").style.getPropertyValue("--c"); $("dBack").click(); return b; }, k);
+          await sleep(400);
+          const after = await f.evaluate(k => [String(V(k)), $("dlg").classList.contains("open")], k);
+          if (after[1]) bad.push(`${tag}: Cancel did not close the picker`);
+          if (await f.evaluate(([k, b]) => colCss(V(k)) !== b, [k, before])) bad.push(`${tag}: Cancel did not put the colour back (${after[0]})`);
+          await cdp.detach();
+        }
+        ok(!errors.length, `${page}: page errors: ${errors.slice(0, 3).join(" | ")}`);
+        await ctx.close();
+      }
+      ok(!bad.length, bad.join("\n"));
+    },
+  },
+  {
     name: "gesture-hint-not-stuck",
     report: "Nov 25 (12:49): the 'Pull up for precise seeking' pill stayed on screen in Slide to seek, Precise seeking gesture and others",
     async run() {
