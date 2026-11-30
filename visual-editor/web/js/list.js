@@ -294,18 +294,14 @@ function renderTabs() {
 // The selected tab moves at the tap (the screen follows a moment later): its fill glides from the old
 // tab to the new one (glideRun), the labels stay above it (.ol)
 function markTab(id) {
-  const box = $("tabs"), old = box.querySelector('[aria-selected="true"]'), mid = old && glideNow(box), was = old && (mid || gRect(old, box));
+  const box = $("tabs"), old = box.querySelector('[aria-selected="true"]'), was = old && (glideNow(box) || gRect(old, box));
   glideStop(box);
   const tabs = box.querySelectorAll(".tab7");
   // the tabs change colour at once (the glide is the motion): read with a transition running, the new
   // tab's fill was still the old dark one, so the glide was dark and the tab turned white only after it
   settled(tabs, () => { tabs.forEach(b => b.setAttribute("aria-selected", String(b.dataset.tab === id))); box.dataset.sel = id; });
   const cur = box.querySelector('[aria-selected="true"]'); if (!cur) return;
-  // the tab left keeps its dark label while the fill still sits on it, and lightens as the fill drains, on the
-  // glide's clock (Max, Nov 30: quick taps showed it white on the white fill before the fill moved)
-  box.querySelectorAll(".tab7.glfrom").forEach(b => b.classList.remove("glfrom"));
-  const from = old && old !== cur ? old : null; if (from && was && !mid) from.classList.add("glfrom"); // (a glide cut short: the fill never sat on it)
-  if (was) { const cs = getComputedStyle(cur); glideRun(box, was, gRect(cur, box), { bg: settledBg(cur), rim: settledRim(cur), paint: settledPaint(cur), radius: parseFloat(cs.borderTopLeftRadius) || 0, z: 0, to: cur, done: () => { if (from) from.classList.remove("glfrom"); cur.style.transitionProperty = "transform"; requestAnimationFrame(() => { cur.style.transitionProperty = ""; }); } }); }
+  if (was) { const cs = getComputedStyle(cur); glideRun(box, was, gRect(cur, box), { bg: settledBg(cur), rim: settledRim(cur), paint: settledPaint(cur), radius: parseFloat(cs.borderTopLeftRadius) || 0, z: 0, to: cur, done: () => { cur.style.transitionProperty = "transform"; requestAnimationFrame(() => { cur.style.transitionProperty = ""; }); } }); }
   box.scrollTo({ left: cur.offsetLeft - (box.clientWidth - cur.offsetWidth) / 2, behavior: "smooth" });
 }
 // Screen menu order: Morphe's own order by default (its settings screens, then their sub-screens);
@@ -1746,7 +1742,7 @@ function fillPaint(cs) {
 }
 // the same for an element, read without its transitions (a value caught mid-change would land wrong)
 function settledPaint(el) { const keep = el.style.transition; el.style.transition = "none"; const p = fillPaint(getComputedStyle(el)); void el.offsetWidth; el.style.transition = keep; return p; }
-function glideStop(box) { if (box._handoff) { box._handoff.remove(); box._handoff = null; } const g = box._glide; if (g) { box._glide = null; if (g.lensEnd) g.lensEnd(); g.anims.forEach(a => a.cancel()); g.layer.remove(); if (g.settle) g.settle.remove(); box.classList.remove("gliding", "glanding"); if (g.to) g.to.classList.remove("glto"); (g.path || []).forEach(c => c.classList.remove("gpath")); } }
+function glideStop(box) { if (box._handoff) { box._handoff.remove(); box._handoff = null; } const g = box._glide; if (g) { box._glide = null; inkClear(box); if (g.lensEnd) g.lensEnd(); g.anims.forEach(a => a.cancel()); g.layer.remove(); if (g.settle) g.settle.remove(); box.classList.remove("gliding", "glanding"); if (g.to) g.to.classList.remove("glto"); (g.path || []).forEach(c => c.classList.remove("gpath")); } }
 // o: bg (the new colour), fromBg (the old one, if it differs), rim (the part's box-shadow), paint (fillPaint:
 // its background image), radius (the thumb's corner), z (layer stacking), to (the element landed on, when it
 // has a look of its own while the colour moves), done (called once the colour has landed or the glide was
@@ -1769,6 +1765,37 @@ function settledRim(el) {
   const keep = el.style.transition; el.style.transition = "none";
   const sh = getComputedStyle(el).boxShadow; void el.offsetWidth; el.style.transition = keep; return sh;
 }
+// A tab's label is dark exactly where the white fill is under it (Max, Nov 30, and the phone recording: quick
+// taps left labels white on the white fill for 100 to 300 ms, the label the fill was leaving turned white again
+// before the fill had gone, and one popped from white to black as the fill landed). Each label's colour is the
+// share of it the fill covers, worked out every frame from where the fill is (its frames, on its own clock),
+// so no tap order, interruption or speed can leave a light label on the fill or a dark one off it.
+function inkFollow(box, g, frames, STEP, f) {
+  const tabs = [...box.querySelectorAll(":scope > .tab7")], cur = tabs.find(b => b.getAttribute("aria-selected") === "true");
+  if (!cur) return;
+  const rgb = c => { const m = /rgba?\(([^)]+)\)/.exec(c); return m ? m[1].split(",").slice(0, 3).map(Number) : null; };
+  // the colour off the fill: an unpicked tab's (one the fill does not start on, so not mid-change); on it: --tab-ink
+  const plain = tabs.find(b => b !== cur && !b.querySelector(".tx").style.color && (() => { const r = gRect(b, box); return r.x + r.w < f.x || r.x > f.x + f.w; })());
+  const probe = document.createElement("span"); probe.style.color = "var(--tab-ink)"; cur.querySelector(".ol").appendChild(probe);
+  const on = rgb(getComputedStyle(probe).color); probe.remove();
+  const off = plain && rgb(getComputedStyle(plain.querySelector(".tx")).color);
+  if (!on || !off) return;
+  const labels = tabs.map(b => { const tx = b.querySelector(".tx"); return tx && { tx, r: gRect(tx, box) }; }).filter(Boolean), last = frames.length - 1;
+  // each blob covers its share of a label, at its own strength (a fading blob darkens it less)
+  const cover = (fr, r) => r.w > 0 ? Math.min(1, fr.reduce((k, q) => q.w > 1 && q.h > 1 ? k + Math.max(0, Math.min(q.x + q.w, r.x + r.w) - Math.max(q.x, r.x)) / r.w * Math.max(0, Math.min(1, q.o ?? 1)) : k, 0)) : 0;
+  const paint = () => {
+    const ct = g.anims[0] && g.anims[0].currentTime, jf = Math.max(0, Math.min(last, (ct || 0) / STEP)), j = Math.floor(jf), u = jf - j;
+    for (const { tx, r } of labels) {
+      const k = cover(frames[j], r) * (1 - u) + cover(frames[Math.min(last, j + 1)], r) * u;
+      const c = `rgb(${off.map((v, i) => Math.round(v + (on[i] - v) * k)).join(",")})`;
+      if (tx.style.color !== c) tx.style.color = c;
+    }
+  };
+  paint(); // this frame already (a glide that took over from another keeps every label where it was)
+  const loop = () => { if (box._glide !== g) return; paint(); requestAnimationFrame(loop); };
+  requestAnimationFrame(loop);
+}
+function inkClear(box) { if (box.matches(".tabs7")) box.querySelectorAll(":scope > .tab7 .tx").forEach(tx => { tx.style.color = ""; }); }
 function glideRun(box, f, t, o) {
   const prev = box._glide; glideStop(box); if (prev && prev.done) prev.done(true);
   if (GLIDE_REDUCED.matches || Math.hypot(t.x - f.x, t.y - f.y) < 1 && Math.abs(t.w - f.w) < 1) { if (o.done) o.done(false); return; }
@@ -1827,7 +1854,9 @@ function glideRun(box, f, t, o) {
     let k = 0, raf = 0, peaked = false;
     const step = () => {
       const a = anims[0], ct = a && a.currentTime; if (ct == null || !copy.isConnected) return;
-      const jf = Math.min(last, ct / STEP), j = Math.floor(jf), u = jf - j, q0 = cs[j], q1 = cs[Math.min(last, j + 1)];
+      // (clamped: on the phone a glide's time read below 0 for a frame, the step threw, and the copy stood
+      // frozen with the row's own words hidden, so every tab label was missing until the glide ended)
+      const jf = Math.max(0, Math.min(last, ct / STEP)) || 0, j = Math.floor(jf), u = jf - j, q0 = cs[j], q1 = cs[Math.min(last, j + 1)];
       const x = q0[0] + (q1[0] - q0[0]) * u, y = q0[1] + (q1[1] - q0[1]) * u, v = sp[Math.min(last, j + 1)] / top;
       k += (Math.min(1, v * 1.6) - k) * .35; // eased toward the speed: rises with the motion, falls as it settles
       if (k > .3) peaked = true;
@@ -1878,9 +1907,9 @@ function glideRun(box, f, t, o) {
   const path = [...box.children].filter(c => { if (c.classList.contains("glayer")) return false; const r = gRect(c, box); return r.x < x1 && r.x + r.w > x0 && r.y < y1 && r.y + r.h > y0; });
   path.forEach(c => c.classList.add("gpath"));
   box.prepend(layer); if (settle) box.prepend(settle); // the copy under the moving colour
-  box.style.setProperty("--glide-ms", Math.round(last * STEP) + "ms"); // (labels that change with the fill follow its clock, motion.css)
   box.classList.add("gliding");
   const g = box._glide = { layer, settle, anims, done: o.done, path, to: settle && o.to, lensEnd: () => lensEnd && lensEnd() };
+  if (box.matches(".tabs7")) inkFollow(box, g, frames, STEP, f);
   // the control's own fill comes back without its transitions (done turns them off for a frame)
   // Nov 24 (Max: the static part popped in at the end, and a glass thumb got its rim back at once): the
   // control's own fill, rim and label colour come back under the landed colour, which then fades out over
@@ -1892,7 +1921,7 @@ function glideRun(box, f, t, o) {
     // event runs just before the frame's rAF callbacks, so a "transitions off until the next rAF" in done
     // was undone before the style was worked out, and a glass tab faded from see-through grey to white
     // (and its label from light to dark) after the colour had landed: settled() works the style out at once.
-    settled([...box.children].filter(c => c !== layer && c !== settle), () => { if (o.done) o.done(false); box.classList.remove("gliding", "glanding"); if (g.to) g.to.classList.remove("glto"); path.forEach(c => c.classList.remove("gpath")); });
+    settled([...box.children].filter(c => c !== layer && c !== settle), () => { if (o.done) o.done(false); inkClear(box); box.classList.remove("gliding", "glanding"); if (g.to) g.to.classList.remove("glto"); path.forEach(c => c.classList.remove("gpath")); });
     if (box._handoff) box._handoff.remove();
     // landed: the moving colour is gone and the copy looks exactly like the part now drawn under it
     if (settle) { layer.remove(); settle.remove(); return; }

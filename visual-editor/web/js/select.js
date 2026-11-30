@@ -296,7 +296,11 @@ function switchSection(id, after) {
     const h1 = shown(box) ? box.offsetHeight : 0;
     if (h0 && h1 && Math.abs(h1 - h0) > 2) {
       box.getAnimations().forEach(a => a.cancel());
-      box.animate([{ height: h0 + "px" }, { height: h1 + "px" }], { duration: 260, easing: "cubic-bezier(.2,0,0,1)" });
+      // the new preview is drawn at its full height at once: while the frame grows to it, what does not fit
+      // yet is cut at the frame (Max, Nov 30: Fullscreen to Player menu drew the preview's text through the
+      // tab row under it for about 80 ms)
+      const a = box.animate([{ height: h0 + "px" }, { height: h1 + "px" }], { duration: 260, easing: "cubic-bezier(.2,0,0,1)" });
+      box.classList.add("sizing"); a.onfinish = a.oncancel = () => { if (!box.getAnimations().some(x => x !== a && x.playState === "running" && x.effect && x.effect.getKeyframes().some(k => k.height))) box.classList.remove("sizing"); };
     }
     parts.forEach(p => { p.classList.remove("swap-out"); void p.offsetWidth; p.classList.add("swap-in"); });
     after && setTimeout(after, 120);
