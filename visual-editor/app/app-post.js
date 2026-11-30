@@ -411,6 +411,7 @@ if (INAPP) {
     root.classList.add("barmorph");
     o.style.left = (o1.left - b.left) + "px"; o.style.top = (o1.top - b.top) + "px";
     bm = { sr, o, dx: s1.left - s0.left, base: +getComputedStyle(o).opacity || 1 };
+    sr.style.transition = o.style.transition = "none"; // it follows the finger itself (its press spring made it trail)
   };
   const barMorphDraw = f => { if (!bm) return; bm.sr.style.transform = `translateX(${(bm.dx * f).toFixed(2)}px)`; bm.o.style.opacity = String(bm.base * Math.min(1, Math.max(0, (f - .3) / .7))); };
   const barMorphGo = t => { if (!bm) return; bm.sr.style.transition = `transform ${t}`; bm.o.style.transition = `opacity ${t}`; };

@@ -1628,9 +1628,11 @@ const CHECKS = [
             if (box.classList.contains("gliding")) {
               // the moving fill and the landing copy that takes over from it
               const blobs = [...box.querySelectorAll(".glayer > i")].filter(i => box._glide && (i.parentNode === box._glide.layer || i.parentNode === box._glide.settle)).map(i => ({ r: i.getBoundingClientRect(), o: +getComputedStyle(i).opacity * +getComputedStyle(i.parentNode).opacity })).filter(b => b.r.width > 1);
-              box.querySelectorAll(":scope > .tab7 .tx").forEach(tx => { const r = tx.getBoundingClientRect();
+              box.querySelectorAll(":scope > .tab7 > .ol > .tx:not(.inkc)").forEach(tx => { const r = tx.getBoundingClientRect();
                 const cov = r.width ? Math.min(1, blobs.reduce((k, b) => k + Math.max(0, Math.min(b.r.right, r.right) - Math.max(b.r.left, r.left)) / r.width * b.o, 0)) : 0;
-                out.push({ tab: tx.closest(".tab7").dataset.tab, cov, l: lum(getComputedStyle(tx).color) }); });
+                // what is seen: the label, and its dark copy on top at its strength (list.js inkPrep)
+                const c = tx.parentNode.querySelector(".inkc"), op = c ? +getComputedStyle(c).opacity : 0, l = lum(getComputedStyle(tx).color) * (1 - op) + (c ? lum(getComputedStyle(c).color) * op : 0);
+                out.push({ tab: tx.closest(".tab7").dataset.tab, cov, l }); });
             }
             requestAnimationFrame(f); };
           window.__inkOn = true; requestAnimationFrame(f); });
@@ -1679,16 +1681,16 @@ const CHECKS = [
       await p.evaluate(() => { const c = document.querySelector('#pickGrid [data-group]'); c && c.click(); }); await sleep(1200);
       // the Back arrow: the screen stays drawn under the menu growing out of the arrow, no empty frame
       const a = await p.evaluate(async () => {
-        const ed = document.querySelector(".editor"), out = [], ops = [], xs = [], pill = $("secPill"), x0 = $("btnSearch").getBoundingClientRect().left;
+        const ed = document.querySelector(".editor"), out = [], ops = [], xs = [], pill = $("secPill"), x0 = $("btnSearch").getBoundingClientRect().left, rb = +getComputedStyle($("btnReset")).opacity;
         $("btnBack").click();
-        for (let i = 0; i < 12; i++) { await new Promise(r => requestAnimationFrame(r)); out.push(getComputedStyle(ed).visibility); ops.push(pill.offsetWidth ? +getComputedStyle(pill).opacity : 0); xs.push($("btnSearch").getBoundingClientRect().left - x0); }
+        for (let i = 0; i < 12; i++) { await new Promise(r => requestAnimationFrame(r)); out.push(getComputedStyle(ed).visibility); ops.push(Math.min(...[pill, $("btnReset"), document.querySelector(".appbar .seg")].map(e => e.offsetWidth ? +getComputedStyle(e).opacity / (e.id === "btnReset" ? Math.max(.01, rb) : 1) : 0))); xs.push($("btnSearch").getBoundingClientRect().left - x0); }
         await new Promise(r => setTimeout(r, 700));
         return { out, ops, xs, end: getComputedStyle(ed).visibility, open: pickerOpen };
       });
       ok(a.open, "the arrow did not open the menu");
       ok(a.out.slice(0, 3).every(v => v === "visible"), `the screen vanished before the menu grew over it: ${a.out}`);
       ok(a.end === "hidden", `the screen stayed drawn under the open menu: ${a.end}`);
-      ok(a.ops.some(v => v > .05 && v < .95), `the arrow: the screen's bar parts went in one step: ${a.ops.map(v => v.toFixed(2))}`);
+      ok(a.ops.some(v => v > .05 && v < .95), `the arrow: the screen's bar parts (icon, Reset, Original/Morphe) went in one step: ${a.ops.map(v => v.toFixed(2))}`);
       const ax = a.xs.slice(1).map((x, i) => Math.abs(x - a.xs[i]));
       ok(Math.max(...ax, Math.abs(a.xs[0])) < 90, `the arrow: search jumped to its menu place: ${a.xs.map(x => x.toFixed(0))}`);
       await ctx.close();
