@@ -2232,7 +2232,14 @@ function renderSearch() {
   // a sub-screen and its own main switch with the same name (Voice over translation) are one result: the setting
   for (let i = hits.length - 1; i >= 0; i--) { const s = hits[i].p; if (s.type === "screen" && hits.some(h => h.p.subScreen === s.key && title(h.p.key) === title(s.key))) hits.splice(i, 1); }
   hits.sort((a, b) => a.score - b.score || SECTIONS.indexOf(a.sec) - SECTIONS.indexOf(b.sec));
-  const mark = t => { let h = esc(t); for (const w of words) h = h.replace(new RegExp(`(${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})`, "ig"), "<mark>$1</mark>"); return h; };
+  // the typed words are found in the plain title and only then escaped: marking the escaped text found a short
+  // word inside "&amp;" or inside an earlier <mark> (Max, Nov 30: "Help &amp;amp; feedback" in a result)
+  const mark = t => {
+    t = String(t); const low = t.toLowerCase(), on = new Array(t.length).fill(false);
+    for (const w of words) { const lw = String(w).toLowerCase(); if (!lw) continue; for (let i = low.indexOf(lw); i >= 0; i = low.indexOf(lw, i + 1)) on.fill(true, i, i + lw.length); }
+    let h = "", i = 0; while (i < t.length) { let j = i; while (j < t.length && on[j] === on[i]) j++; h += on[i] ? `<mark>${esc(t.slice(i, j))}</mark>` : esc(t.slice(i, j)); i = j; }
+    return h;
+  };
   paint($("list"), hits.length
     ? `<div class="sechead">${hits.length} result${hits.length > 1 ? "s" : ""}</div><div class="group">${hits.slice(0, 120).map(({ p, sec }) => {
         const par = PARENT_OF[p.key];
