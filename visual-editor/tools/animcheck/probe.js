@@ -389,6 +389,7 @@
       for (const sec of Object.keys(MEMBERS)) for (const k of memberKeys(sec)) {
         if (!inVersion(k)) continue;
         if (!PREF[k] || PREF[k].type === "screen") continue;
+        if (typeof inlineSwOf === "function" && inlineSwOf(k)) continue; // a switch drawn among a list's toggles (LIST_SWITCHES): no row of its own, its list's story shows it
         const kind = SCN[k] ? "scn" : DEMOS[k] ? "demo" : null; if (!kind) continue;
         if (kind === "scn" && PREF[k].type === "boolean") { jobs.push({ key: k, kind, value: defaults[k], section: sec }); continue; }
         for (const v of vals(k)) jobs.push({ key: k, kind, value: v, section: sec });
