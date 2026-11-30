@@ -430,7 +430,7 @@ function wheelGlide(el, to, done, over = 0) {
   const dur = Math.min(900, 260 + Math.min(14, Math.abs(dist)) * 45) * (c ? 1.18 : 1);
   const ease = c ? x => 1 + (c + 1) * (x - 1) ** 3 + c * (x - 1) ** 2 : x => 1 - Math.pow(1 - x, 3);
   const step = now => {
-    const x = Math.min(1, (now - t0) / dur), pos = from + dist * ease(x);
+    const x = Math.max(0, Math.min(1, (now - t0) / dur)), pos = from + dist * ease(x);
     wheelPaint(el, pos); wheelSet(el, wheelClamp(w, Math.round(pos)), false);
     if (x < 1) el._raf = requestAnimationFrame(step); else { el._turning = false; wheelPaint(el, to); wheelSet(el, to, true); if (done) done(); }
   };
