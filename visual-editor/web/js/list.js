@@ -1794,8 +1794,10 @@ function inkPrep(box, frames, f) {
       const a = W * i / n, z = W * (i + 1) / n, rs = { x: r.x + a * (r.w / (W || 1)), w: (z - a) * (r.w / (W || 1)) };
       const kf = frames.map((fr, j) => ({ opacity: +cover(fr, rs).toFixed(3), offset: j / last }));
       const c = tx.cloneNode(true); c.classList.add("inkc"); c.removeAttribute("id"); c.setAttribute("aria-hidden", "true");
-      // (the strips overlap by half a pixel, so no hairline shows between two dark ones)
-      c.style.cssText = `position:absolute;left:${tx.offsetLeft}px;top:${tx.offsetTop}px;width:${W}px;margin:0;color:var(--tab-ink);opacity:${kf[0].opacity};transition:none;pointer-events:none;clip-path:inset(-4px ${Math.max(0, W - z - .5).toFixed(2)}px -4px ${Math.max(0, a - .5).toFixed(2)}px)`;
+      // (the strips overlap by half a pixel, so no hairline shows between two dark ones; each copy keeps the
+      // label's own width on one line: given the label's width rounded to whole pixels, a two-word label a
+      // fraction of a pixel wider wrapped to two lines inside its pill for the whole glide, Max Nov 30)
+      c.style.cssText = `position:absolute;left:${tx.offsetLeft}px;top:${tx.offsetTop}px;width:max-content;white-space:nowrap;margin:0;color:var(--tab-ink);opacity:${kf[0].opacity};transition:none;pointer-events:none;clip-path:inset(-4px ${Math.max(0, W - z - .5).toFixed(2)}px -4px ${Math.max(0, a - .5).toFixed(2)}px)`;
       tx.parentNode.appendChild(c); items.push({ c, kf });
     }
   }
