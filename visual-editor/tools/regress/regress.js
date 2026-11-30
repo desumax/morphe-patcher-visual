@@ -279,6 +279,32 @@ const CHECKS = [
     },
   },
   {
+    name: "fling-never-jumps-to-the-top",
+    report: "Nov 30 (Max, phone; found on the PC emulator): scrolling search results, toggles and other pages flashed: a fling's first frame came with a frame time just before the fling began, its position was not a number, and the list showed its top for one frame",
+    async run() {
+      for (const page of ["index.html", "app/index.html"]) {
+        const { p, ctx } = await open(page, { viewport: { width: 412, height: 915 }, touch: true });
+        await p.evaluate(() => { setPicker(false); $("scroller").scrollTop = 900;
+          // frame times as the phone gives them: the start of the frame, before the touch that started the fling
+          const raf = window.requestAnimationFrame.bind(window); window.requestAnimationFrame = cb => raf(t => cb(t - 30)); }); await sleep(400);
+        const cdp = await ctx.newCDPSession(p);
+        const tp = (type, y) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x: 200, y }] });
+        const runs = [];
+        for (let k = 0; k < 3; k++) {
+          await p.evaluate(() => { $("scroller").scrollTop = 300; }); await sleep(300);
+          await p.evaluate(() => { const sc = $("scroller"); window.__min = Infinity; window.__on = true; const f = () => { if (!window.__on) return; window.__min = Math.min(window.__min, sc.scrollTop); requestAnimationFrame(f); }; f(); });
+          const f0 = await p.evaluate(() => $("scroller").scrollTop);
+          await tp("touchStart", 700); for (let y = 700; y >= 460; y -= 40) { await tp("touchMove", y); await sleep(8); } await tp("touchEnd", 460); await sleep(900);
+          const r = await p.evaluate(() => { window.__on = false; return { min: window.__min, end: $("scroller").scrollTop }; });
+          runs.push({ f0: Math.round(f0), min: Math.round(r.min), end: Math.round(r.end) });
+        }
+        ok(runs.every(r => r.end > r.f0 + 100), `${page}: setup: the flings did not carry the list: ${JSON.stringify(runs)}`);
+        ok(runs.every(r => r.min >= r.f0 - 2), `${page}: a fling put the list at its top for a frame: ${JSON.stringify(runs)}`);
+        await ctx.close();
+      }
+    },
+  },
+  {
     name: "ghost-leaves-no-line",
     report: "Nov 24: going from a hidden part's setting (Create new segment button, hidden) to another (Use compact Skip button), the part narrowed away and left a red dashed line before it went (every hidden part)",
     async run() {
