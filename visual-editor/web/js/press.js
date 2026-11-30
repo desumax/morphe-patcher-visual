@@ -288,15 +288,17 @@ $("pickScrim").onclick = () => setPicker(false);
 $("pickGrid").addEventListener("click", e => {
   if (pickSuppress) return;
   const dz = e.target.closest("[data-design]");
-  if (dz) { if (dz.dataset.design === design) return; seg3Snap(); design = dz.dataset.design; renderBar(); renderList(); store.save(); setTimeout(designPopup, 420); return; } // after the thumb has moved
+  // the sample opens with the change, growing out of the picked option (Max, Nov 30: it came 420 ms later)
+  if (dz) { if (dz.dataset.design === design) return; seg3Snap(); design = dz.dataset.design; renderBar(); renderList(); store.save();
+    const nb = document.querySelector(`#pickGrid [data-design="${design}"]`); if (nb) cardTap = { el: nb, t: performance.now() }; designPopup(); return; }
   const ui = e.target.closest("[data-ui]");
   if (ui) { if (ui.dataset.ui === theme || uiNo(ui.dataset.ui)) return; seg3Snap(); uiPick(ui.dataset.ui); return; }
   if (e.target.closest("[data-group-toggle]")) {
     const y0 = e.target.closest("[data-group-toggle]").getBoundingClientRect().top;
     const was = grouped; grouped = !grouped; renderBar();
-    const tog = document.querySelector("#pickGrid [data-group-toggle]"), sw = tog && tog.querySelector(".sw"); // drawn again: it glides from the old state
+    const tog = document.querySelector("#pickGrid [data-group-toggle]"), sw = tog && tog.querySelector(".lt7"); // drawn again: it glides from the old state
     if (tog) $("picker").scrollTop += tog.getBoundingClientRect().top - y0; // the list of screens above changed length: the toggle stays under the finger
-    if (sw) toggleGlide(sw, String(was), String(grouped), v => sw.setAttribute("aria-checked", v));
+    if (sw) toggleGlide(sw, String(was), String(grouped), v => groupTogglePut(sw, v));
     renderStage(); store.save(); if (grouped) tutOnce("groups"); return;
   }
   const gb = e.target.closest("[data-group]");

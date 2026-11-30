@@ -1,6 +1,6 @@
 /* Shared motion and the scenario kit: glides, paint() passes, caption pills, reset prompt, search folding, flashes.
    Part of index.html's styles; files load in the order index.html lists them, and later files win. */
-.themerow.uirow { padding: 8px 8px 6px 12px !important; }
+.themerow.uirow { padding: 8px 8px 6px 10px !important; column-gap: 6px !important; } /* room for "Settings design" on one line beside its toggle in the web view's phone too (Nov 30); a narrower phone wraps it */
 .uirow .tt { min-width: 0; }
 .uirow .tt small { display: block; }
 .uirow .seg3 { margin-left: auto; }

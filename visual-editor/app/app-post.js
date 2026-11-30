@@ -216,7 +216,7 @@ if (INAPP) {
       barArrowT = setTimeout(() => { if (!bm || peek) return; barMorphEnd(); parts.forEach(x => { x.style.opacity = x.style.transition = ""; }); quiet(); }, BAR_ARROW_MS + 20);
     }
     // (after a Back slide or the arrow the menu's bar is already in place: src null, or the morph above)
-    const bar = GLIDE_REDUCED.matches || (on && (src === null || arrow)) ? [] : [...document.querySelectorAll(on ? ".appbar .menutitle, .appbar > .barord" : ".appbar .secpill, .appbar #btnReset, .appbar .seg")].filter(x => x.offsetWidth)
+    const bar = GLIDE_REDUCED.matches || (on && (src === null || arrow)) ? [] : [...document.querySelectorAll(on ? ".appbar .menutitle, .appbar > .barord, .appbar > .baroff" : ".appbar .secpill, .appbar #btnReset, .appbar .seg")].filter(x => x.offsetWidth)
       .map(x => x.animate([{ opacity: 0, offset: 0 }], { duration: tap ? BAR_IN_MS + 40 : BAR_IN_MS, easing: "ease-out", fill: "backwards" }));
     if (tap) cardGrow(tap.rect, tap.radius, bar);
   }
@@ -422,19 +422,24 @@ if (INAPP) {
     const os = getComputedStyle(o), ml = parseFloat(os.marginLeft) || 0, mr = parseFloat(os.marginRight) || 0, ow = o.offsetWidth, oh = o.offsetHeight;
     o.style.left = ((s1 - b.left) / k - (parseFloat(ss.marginLeft) || 0) - gap - mr - ow - ml).toFixed(2) + "px";
     o.style.top = (pt + (bar.clientHeight - pt - pb - oh - (parseFloat(os.marginTop) || 0) - (parseFloat(os.marginBottom) || 0)) / 2).toFixed(2) + "px";
-    bm = { sr, o, bar, dx: (s1 - s0.left) / k, base: +os.opacity || 1 };
-    sr.style.transition = o.style.transition = "none"; // it follows the finger itself (its press spring made it trail)
+    // Disable redesign (list.js #barOff) fades in at its menu place too: just right of the back arrow
+    const f = $("barOff"), bk = $("btnBack");
+    if (f && bk) { const fs = getComputedStyle(f); f.style.left = (bk.offsetLeft + bk.offsetWidth + (parseFloat(getComputedStyle(bk).marginRight) || 0) + gap + (parseFloat(fs.marginLeft) || 0)).toFixed(2) + "px";
+      f.style.top = (pt + (bar.clientHeight - pt - pb - f.offsetHeight - (parseFloat(fs.marginTop) || 0) - (parseFloat(fs.marginBottom) || 0)) / 2).toFixed(2) + "px"; }
+    bm = { sr, o, bar, dx: (s1 - s0.left) / k, base: +os.opacity || 1, fades: f && bk ? [o, f] : [o] }; bm.fades.forEach(x => { x._bmBase = +getComputedStyle(x).opacity || 1; }); /* each from its own look: a greyed Reset order stays greyed */
+    sr.style.transition = "none"; bm.fades.forEach(x => { x.style.transition = "none"; }); // it follows the finger itself (its press spring made it trail)
   };
-  const barMorphDraw = f => { if (!bm) return; bm.sr.style.transform = `translateX(${(bm.dx * f).toFixed(2)}px)`; bm.o.style.opacity = String(bm.base * Math.min(1, Math.max(0, (f - .3) / .7))); };
-  const barMorphGo = t => { if (!bm) return; bm.sr.style.transition = `transform ${t}`; bm.o.style.transition = `opacity ${t}`; };
-  const barMorphFreeze = () => { if (!bm) return; const a = getComputedStyle(bm.sr).transform, b = getComputedStyle(bm.o).opacity; bm.sr.style.transition = bm.o.style.transition = "none"; bm.sr.style.transform = a; bm.o.style.opacity = b; };
+  const barMorphDraw = f => { if (!bm) return; bm.sr.style.transform = `translateX(${(bm.dx * f).toFixed(2)}px)`; const v = Math.min(1, Math.max(0, (f - .3) / .7)); bm.fades.forEach(x => { x.style.opacity = String(x._bmBase * v); }); };
+  const barMorphGo = t => { if (!bm) return; bm.sr.style.transition = `transform ${t}`; bm.fades.forEach(x => { x.style.transition = `opacity ${t}`; }); };
+  const barMorphFreeze = () => { if (!bm) return; const a = getComputedStyle(bm.sr).transform; bm.sr.style.transition = "none"; bm.sr.style.transform = a; bm.fades.forEach(x => { const v = getComputedStyle(x).opacity; x.style.transition = "none"; x.style.opacity = v; }); };
   function barMorphEnd() {
-    if (!bm) return; const { sr, o, bar } = bm; bm = null;
+    if (!bm) return; const { sr, o, bar, fades } = bm; bm = null;
     // in place in this frame: search's own press spring (a transform transition) would carry it back
-    sr.style.transition = o.style.transition = "none"; sr.style.transform = o.style.left = o.style.top = o.style.opacity = "";
+    sr.style.transition = "none"; sr.style.transform = "";
+    fades.forEach(x => { x.style.transition = "none"; x.style.left = x.style.top = x.style.opacity = ""; });
     bar.classList.remove("barmorph");
     void getComputedStyle(sr).transform; void getComputedStyle(o).opacity;
-    requestAnimationFrame(() => { if (!bm) sr.style.transition = o.style.transition = ""; });
+    requestAnimationFrame(() => { if (!bm) { sr.style.transition = ""; fades.forEach(x => { x.style.transition = ""; }); } });
   }
   const peekDraw = f => {
     const s = peek.edge === 1 ? -1 : 1, w = peekW();

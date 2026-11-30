@@ -11,6 +11,7 @@
 // passes on the fix (try both), give it the date and the words of the report.
 "use strict";
 const { chromium } = require("playwright");
+const { routeFonts } = require("../fonts.js");
 const http = require("http"), fs = require("fs"), path = require("path"), os = require("os"), cp = require("child_process");
 
 const VE = path.resolve(__dirname, "..", "..");
@@ -41,7 +42,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 async function open(page = "index.html", opts = {}) {
   const ctx = await browser.newContext({ viewport: opts.viewport || { width: 412, height: 896 }, hasTouch: !!opts.touch, isMobile: !!opts.touch });
   const p = await ctx.newPage(); const errors = []; p.on("pageerror", e => errors.push(e.message));
-  await p.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
+  await routeFonts(p);
   await p.addInitScript(() => { try { localStorage.setItem("morphe-visual-editor-v1-tutorial", "1"); } catch (e) { /* none */ } });
   await p.goto(BASE + page); await sleep(page === "appview.html" ? 2500 : 1500);
   const f = page === "appview.html" ? p.frames().find(x => /app\/index/.test(x.url())) : p.mainFrame();
@@ -212,8 +213,8 @@ const CHECKS = [
     report: "Nov 24: with Group screens into tabs off, the menu cards took two or more lines with empty space",
     async run() {
       const { f, ctx } = await open("appview.html", { viewport: { width: 900, height: 1000 } });
-      const r = await f.evaluate(() => { grouped = false; renderBar(); setPicker(true); paintPicker(); const cs = [...document.querySelectorAll("#pickGrid .pg.pvis .pick")]; return { h: Math.max(...cs.map(c => c.offsetHeight)), order: cs.map(c => c.dataset.sec), want: SECTIONS.filter(x => SCENES[x.id]).map(x => x.id) }; });
-      ok(r.h <= 80, `a screen card is ${r.h}px tall`);
+      const r = await f.evaluate(() => { grouped = false; renderBar(); setPicker(true); paintPicker(); const cs = [...document.querySelectorAll("#pickGrid .pg.pvis .pick")]; return { h: Math.max(...cs.map(c => c.offsetHeight)), order: cs.map(c => c.dataset.sec), want: SECTIONS.map(x => x.id) }; }); /* every screen, Miscellaneous too, in one grid (Nov 30) */
+      ok(r.h <= 86, `a screen card is ${r.h}px tall`); /* one line of title: 80 before the titles grew 20% (Nov 30) */
       ok(r.order.join() === r.want.join(), "the cards are not in Morphe's order");
       await ctx.close();
     },
@@ -975,12 +976,65 @@ const CHECKS = [
         const r = await p.evaluate(async th => {
           theme = th; applyTheme(); setPicker(true); await new Promise(r => setTimeout(r, 500));
           const b = document.querySelector("[data-editor-off]"), bb = b.getBoundingClientRect(), cs = getComputedStyle(b);
-          const words = [...b.querySelectorAll(".ofl > span")].map(s => { const rg = document.createRange(); rg.selectNodeContents(s); return rg.getBoundingClientRect().right; });
+          const words = [...b.querySelectorAll(".ofl")].map(s => { const rg = document.createRange(); rg.selectNodeContents(s); return rg.getBoundingClientRect().right; });
           const m = /rgba?\(([\d.]+), ([\d.]+), ([\d.]+)/.exec(cs.color);
           return { gap: Math.round(bb.right - Math.max(...words) - parseFloat(cs.paddingRight) - parseFloat(cs.borderRightWidth)), rgb: m ? m.slice(1).map(Number) : null };
         }, th);
         ok(r.gap <= 2, `${th}: ${r.gap}px of empty space at the pill's right`);
         ok(r.rgb && r.rgb[0] > r.rgb[1] + 40 && r.rgb[0] > r.rgb[2] + 40, `${th}: the pill isn't red: ${r.rgb}`);
+        await ctx.close();
+      }
+    },
+  },
+  {
+    name: "menu-settings-design-rows-nov30",
+    report: "Nov 30 (10:26): Disable new design to the top bar as one line 'Disable redesign'; Group screens into tabs without its description and with the Off/On toggle; UI design and Settings design alike and together; the Settings design sample opens with the change, growing from the toggle, not after a delay; Miscellaneous not set apart under 'No preview · standard settings'; card titles 20% larger",
+    async run() {
+      for (const page of ["app/index.html", "index.html"]) {
+        const { p, ctx } = await open(page);
+        const r = await p.evaluate(async () => {
+          const W = ms => new Promise(r => setTimeout(r, ms)), out = {};
+          setPicker(true); await W(700);
+          const off = document.querySelector("#barOff"), bk = $("btnBack");
+          const shown = [...document.querySelector(".appbar").children].filter(x => x.offsetWidth);
+          out.offNext = shown[shown.indexOf(bk) + 1] === off;
+          out.offText = off ? off.textContent.trim() : "";
+          out.offLines = off ? (() => { const rg = document.createRange(); rg.selectNodeContents(off.querySelector(".ofl")); return rg.getClientRects().length; })() : 0;
+          out.offInMenu = !!document.querySelector("#pickGrid [data-editor-off]");
+          const bar = document.querySelector(".appbar").getBoundingClientRect();
+          out.barFits = shown.every(x => { const q = x.getBoundingClientRect(); return q.right <= bar.right + 1 && q.left >= bar.left - 1; });
+          out.rows = [...document.querySelectorAll("#pickGrid .themerow .tt")].map(t => t.firstChild.textContent.trim());
+          const tog = document.querySelector("#pickGrid [data-group-toggle]");
+          out.togDesc = !!tog.querySelector("small"); out.togLt7 = !!tog.querySelector(".lt7") && !tog.querySelector(".sw");
+          const ui = document.querySelector("#pickGrid [data-ui]").closest(".themerow"), de = document.querySelector("#pickGrid [data-design]").closest(".themerow");
+          out.sameLook = ui.className === de.className && ui.nextElementSibling === de;
+          const tx = parseFloat(getComputedStyle($("app")).getPropertyValue("--tx")) || 1;
+          out.gct = parseFloat(getComputedStyle(document.querySelector("#pickGrid .gc-t")).fontSize) / tx;
+          // the sample: open in the same click, growing out of the picked option
+          const cur = design, pick = LIST_DESIGNS.map(d => d[0]).find(d => d !== cur);
+          const b = document.querySelector(`#pickGrid [data-design="${pick}"]`), br = b.getBoundingClientRect();
+          b.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, clientX: br.x + 5, clientY: br.y + 5 })); b.click();
+          out.dlgNow = $("dlg").classList.contains("open");
+          await W(40); const q = $("dlgBox").getBoundingClientRect();
+          out.fromBtn = Math.abs((q.top + q.bottom) / 2 - (br.top + br.bottom) / 2) < 140;
+          await W(900); closeDialog && closeDialog(); await W(500);
+          // ungrouped: every screen in one grid, no "No preview" heading
+          if (tog.getAttribute("aria-checked") === "true") document.querySelector("#pickGrid [data-group-toggle]").click(); await W(700);
+          out.plain = !!document.querySelector("#pickGrid .plaincard") || /No preview/.test($("pickGrid").textContent);
+          out.misc = [...document.querySelectorAll("#pickGrid .pg.pvis > .pick .pt")].some(t => /Miscellaneous/.test(t.textContent));
+          out.pt = parseFloat(getComputedStyle(document.querySelector("#pickGrid .pick .pt")).fontSize) / tx;
+          out.ptWant = document.documentElement.classList.contains("inapp") ? 17.4 : 16.8;
+          return out;
+        });
+        ok(r.offNext && r.offText === "Disable redesign" && r.offLines === 1 && !r.offInMenu, `${page}: Disable redesign isn't one line right of the back arrow (${JSON.stringify([r.offNext, r.offText, r.offLines, r.offInMenu])})`);
+        ok(r.barFits, `${page}: the menu's top bar runs past the phone`);
+        ok(JSON.stringify(r.rows) === JSON.stringify(["UI design", "Settings design", "Group screens into tabs"]), `${page}: rows ${r.rows}`);
+        ok(!r.togDesc && r.togLt7, `${page}: Group screens into tabs has a description or not the Off/On toggle`);
+        ok(r.sameLook, `${page}: UI design and Settings design aren't alike and together`);
+        ok(Math.abs(r.gct - 18) < .2, `${page}: group card title ${r.gct}px, not 18px`);
+        ok(r.dlgNow && r.fromBtn, `${page}: the Settings design sample didn't open at once from the toggle (${r.dlgNow}, ${r.fromBtn})`);
+        ok(!r.plain && r.misc, `${page}: Miscellaneous set apart under a "No preview" heading`);
+        ok(Math.abs(r.pt - r.ptWant) < .2, `${page}: screen card title ${r.pt}px, not ${r.ptWant}px`);
         await ctx.close();
       }
     },
@@ -1494,7 +1548,7 @@ const CHECKS = [
     async run() {
       const ctx = await browser.newContext({ viewport: { width: 412, height: 896 }, hasTouch: true, isMobile: true });
       const p = await ctx.newPage();
-      await p.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
+      await routeFonts(p);
       await p.addInitScript(() => {
         try { localStorage.setItem("morphe-visual-editor-v1-tutorial", "1"); } catch (e) { /* none */ }
         window.__anims = []; const real = Element.prototype.animate;
@@ -1741,7 +1795,7 @@ const CHECKS = [
         const f = () => new Promise(r => requestAnimationFrame(r)), root = document.documentElement, sr = $("btnSearch"), o = $("barOrd"), bar = document.querySelector(".appbar");
         // where the menu itself puts search and the Reset order (measured once, with the swipe not running)
         const had = ["menupage", "pickopen"].map(c => root.classList.contains(c));
-        root.classList.add("menupage", "pickopen"); const b = bar.getBoundingClientRect(), want = { s: sr.getBoundingClientRect().left, o: o.getBoundingClientRect(), b };
+        root.classList.add("menupage", "pickopen"); const b = bar.getBoundingClientRect(), off = $("barOff"), want = { s: sr.getBoundingClientRect().left, o: o.getBoundingClientRect(), f: off.getBoundingClientRect(), b };
         root.classList.toggle("menupage", had[0]); root.classList.toggle("pickopen", had[1]); void root.offsetWidth;
         // (peekback, the one class every card's Back has always set, is allowed; trying the menu's layout on the
         // page, html.menupage and pickopen, also hid and showed the whole screen, which then painted again)
@@ -1749,14 +1803,17 @@ const CHECKS = [
         morpheBackStart(0, 0); const cls = v => new Set((v || "").split(/\s+/).filter(Boolean)), atStart = [];
         mo.takeRecords().forEach((m, i, l) => { const a = cls(m.oldValue), b = cls(i + 1 < l.length ? l[i + 1].oldValue : root.className);
           [...a].filter(c => !b.has(c)).concat([...b].filter(c => !a.has(c))).filter(c => c !== "peekback").forEach(c => atStart.push(c)); }); morpheBackProgress(1, 9999); await f(); await f();
-        const got = { s: sr.getBoundingClientRect().left, o: o.getBoundingClientRect() };
+        const got = { s: sr.getBoundingClientRect().left, o: o.getBoundingClientRect(), f: off.getBoundingClientRect(), fo: +getComputedStyle(off).opacity };
         morpheBackCancel(); await new Promise(r => setTimeout(r, 600)); mo.disconnect();
-        return { atStart, ds: got.s - want.s, dox: got.o.left - want.o.left, doy: (got.o.top + got.o.height / 2) - (want.o.top + want.o.height / 2), ow: want.o.width };
+        return { atStart, ds: got.s - want.s, dox: got.o.left - want.o.left, doy: (got.o.top + got.o.height / 2) - (want.o.top + want.o.height / 2), ow: want.o.width,
+          dfx: got.f.left - want.f.left, dfy: (got.f.top + got.f.height / 2) - (want.f.top + want.f.height / 2), fw: want.f.width, fo: got.fo };
       });
       ok(r.atStart.length === 0, `Back's first frame changed the page's own classes, which restyles every row of a long screen (the hitch): ${r.atStart.join(", ")}`);
       ok(r.ow > 0, "the Reset order is not in the menu's bar");
       ok(Math.abs(r.ds) < 1.5, `at the end of the swipe search is ${r.ds.toFixed(1)} px off its place in the menu`);
       ok(Math.abs(r.dox) < 1.5 && Math.abs(r.doy) < 1.5, `at the end of the swipe the Reset order is ${r.dox.toFixed(1)}, ${r.doy.toFixed(1)} px off its place in the menu`);
+      /* Disable redesign moved into the menu's bar (Nov 30): it fades in at its place there with the swipe */
+      ok(r.fw > 0 && r.fo > .9 && Math.abs(r.dfx) < 1.5 && Math.abs(r.dfy) < 1.5, `at the end of the swipe Disable redesign is ${r.dfx.toFixed(1)}, ${r.dfy.toFixed(1)} px off its place in the menu (opacity ${r.fo})`);
       await ctx.close();
     },
   },

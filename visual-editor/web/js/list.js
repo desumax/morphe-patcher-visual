@@ -133,6 +133,8 @@ let pickDirty = false, pickLater = 0, pickLeaving = false;
 let menuChosen = false;
 const chooseCard = () => { if (!menuChosen) { menuChosen = true; pickDirty = true; } }; // the menu is drawn again when it next shows
 const markCurrent = () => menuChosen;
+const groupToggle = on => `<span class="lt7" role="presentation" data-at="${on ? "r" : "l"}" data-tone="${on ? "pos" : "neg"}"><i></i><span>Off</span><span>On</span></span>`;
+const groupTogglePut = (x, v) => { const on = String(v) === "true"; x.dataset.at = on ? "r" : "l"; x.dataset.tone = on ? "pos" : "neg"; };
 function paintPicker() {
   pickDirty = false; clearTimeout(pickLater);
   const g = markCurrent() ? groupOf(section) : null, cur = markCurrent() ? section : null;
@@ -141,17 +143,17 @@ function paintPicker() {
     const sub = `${m.live.length + m.misc.length} settings`;
     return `<button class="pick" role="menuitem" data-sec="${x.id}" aria-current="${x.id === cur}" style="transition-delay:${Math.min(i, 12) * 12}ms"><span class="pi">${I(x.icon)}</span><span><div class="pt">${esc(x.title)}${devMark(x.id)}</div><div class="ps">${sub}</div></span></button>`;
   };
-  const vis = SECTIONS.filter(x => SCENES[x.id]), plain = SECTIONS.filter(x => !SCENES[x.id]);
   // a group card (design D, Max Nov 22): a rail on the left with the icon and the number of settings,
   // the group's name and one line per tab on the right
   const gpick = (x, i) => { const n = tabsOf(x).reduce((a, [t]) => a + MEMBERS[t].live.length + MEMBERS[t].misc.length, 0);
     return `<button class="pick gcard" role="menuitem" data-group="${x.id}" aria-current="${x === g}" style="transition-delay:${i * 12}ms"><span class="gc-rail"><span class="pi">${I(x.icon)}</span><span class="gc-n"><b>${n}</b><small>settings</small></span></span><span class="gc-body"><span class="gc-t">${esc(x.title)}${devMarkGroup(x)}</span><span class="gc-tabs">${tabsOf(x).map(([, t]) => `<span>${esc(t)}</span>`).join("")}</span></span></button>`; };
-  paint($("pickGrid"), (grouped ? `<div class="pg pvis pgroups">${GROUPS.map(gpick).join("")}</div>` : `<div class="pg pvis">${vis.map(pick).join("")}</div>` + `<div class="plaincard"><div class="ph">${I("list")}No preview · standard settings</div><div class="pg">${plain.map(pick).join("")}</div></div>`)
-    + `<div class="themerow simrow"><div class="themetog" data-group-toggle role="menuitemcheckbox" aria-checked="${grouped}"><span class="pi">${I("layers")}</span><div class="tt">Group screens into tabs<small>Six screens instead of ${SECTIONS.length}. Each one has tabs right under the live preview, and every tab brings its own preview.</small></div><span class="sw" role="presentation" aria-checked="${grouped}"></span></div></div>`
-    // UI design sits right above the list design (Max, Nov 23)
-    // one line: the title on the left, its toggle on the right (Max, Nov 23 PM)
+  paint($("pickGrid"), (grouped ? `<div class="pg pvis pgroups">${GROUPS.map(gpick).join("")}</div>` : `<div class="pg pvis">${SECTIONS.map(pick).join("")}</div>`)
+    // Settings design (Max, Nov 30): the UI design and the list design, two rows of one look together, then
+    // Group screens into tabs with the Off / On toggle used everywhere else, no description; Disable redesign
+    // moved to the top bar (#barOff)
     + `<div class="themerow uirow"><span class="pi">${I("palette")}</span><div class="tt">UI design${theme === "glass" && glassTier !== null ? `<small>${GLASS_TIER_NAMES[glassTier]}${typeof glassForced === "number" ? " (forced)" : ""}</small>` : ""}</div>${seg3("UI design", "ui", UI_DESIGNS, theme, uiOff())}</div>`
-    + `<div class="themerow designrow"><div class="dcol"><div class="dsg"><span class="pi">${I("list")}</span><div class="tt">Settings list design</div></div><div class="drow">${seg3("Settings list design", "design", LIST_DESIGNS, design)}<button class="offnew" data-editor-off>${I("power")}<span class="ofl"><span>Disable</span> <span>new design</span></span></button></div></div></div>`);
+    + `<div class="themerow uirow"><span class="pi">${I("list")}</span><div class="tt">Settings design</div>${seg3("Settings design", "design", LIST_DESIGNS, design)}</div>`
+    + `<div class="themerow simrow"><div class="themetog" data-group-toggle role="menuitemcheckbox" aria-checked="${grouped}"><span class="pi">${I("layers")}</span><div class="tt">Group screens into tabs</div>${groupToggle(grouped)}</div></div>`);
   placeSeg3(); centreIcons($("pickGrid"));
   $("barOrd").disabled = !customOrder;
   fitMenuSoon();
@@ -161,6 +163,10 @@ function paintPicker() {
 // screens have been moved.
 { const b = document.createElement("button"); b.id = "barOrd"; b.className = "ordreset barord"; b.dataset.orderReset = ""; b.title = "Hold a screen to move it. This restores Morphe's order.";
   b.innerHTML = `${I("reset")}Reset order`; b.onclick = () => askOrderReset(); $("btnSearch").before(b); }
+// Disable redesign sits in the top bar while the menu is open, right of the back arrow, on one line (Max, Nov 30:
+// it took a corner of the menu's last row); press.js [data-editor-off] asks first
+{ const b = document.createElement("button"); b.id = "barOff"; b.className = "offnew baroff"; b.dataset.editorOff = "";
+  b.innerHTML = `${I("power")}<span class="ofl">Disable redesign</span>`; $("btnBack").after(b); }
 // An icon's drawing rarely fills its 24 px box evenly (a gear sits a little low, a play triangle to one
 // side), so an icon centred by its box looks off centre in a round pill: each one is moved so the
 // drawing itself is centred (Max, Nov 24: "slightly offset downwards"). For any .pi icon, whatever the set.
@@ -378,6 +384,7 @@ function setPicker(open, src) {
   if (open && pickDirty) paintPicker(); // a change made in a screen, not drawn yet
   if (open && !was) { const t = cardTap && performance.now() - cardTap.t < 1500 && cardTap.el; pickFrom = src !== undefined ? src : t && t.matches("button") && !t.closest("#picker") ? t : $("secPill"); cardTap = null; }
   $("picker").classList.toggle("open", open); $("pickScrim").classList.toggle("open", open);
+  if (!open) document.documentElement.classList.remove("pickopen"); // the screen pill is back before the menu shrinks into it (base.css hides it while open)
   if (open !== was && src !== null && !(open && !pickFrom)) popFrom($("picker"), pickFrom || $("secPill"), open, null, "--spring-soft");
   if (open) { placeSeg3(); glassSample(); } // drawn while hidden: its thumb is placed once it can be measured
   $("secPill").setAttribute("aria-expanded", String(open));
@@ -2527,6 +2534,9 @@ function storeBaseline() { try { localStorage.setItem(LS + "-baseline", JSON.str
 // this runs before any other handler of the arrow, the in-app one too
 $("btnBack").addEventListener("click", e => { if (searching) { e.stopImmediatePropagation(); e.preventDefault(); $("qClose").click(); } }, true);
 $("btnBack").onclick = () => {
+  // web frame: the menu's bar has no room for the screen pill beside Disable redesign (base.css), so the
+  // arrow puts the menu away first, as the pill did; the app's menu is its own page and Back leaves it
+  if (pickerOpen && !document.documentElement.classList.contains("inapp")) return setPicker(false);
   if (pendingRestart().length) return restartDialog();
   webLeave("Back to Morphe settings");
 };

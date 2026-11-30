@@ -76,11 +76,6 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 .c.off.flash::after, .c.ghost.flash::after { background: rgba(255,0,51,.5); }
 @keyframes cflash { from { opacity: 1; } to { opacity: 0; } }
 .row { touch-action: manipulation; }
-.plaincard { grid-column: 1 / -1; margin-top: 6px; border-radius: 10px; border: 1px dashed rgba(255,255,255,.18); padding: 6px; }
-.plaincard .ph { display: flex; align-items: center; gap: 6px; font-size: calc(11.5px * var(--tx, 1)); color: var(--m-on-var); padding: 2px 6px 4px; }
-.plaincard .ph svg { width: 14px; height: 14px; fill: currentColor; }
-.plaincard .pg { position: relative; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(150px, calc(50% - 2px)), 1fr)); gap: 4px; }
-.plaincard .pick .pi { opacity: .7; }
 .dlgwhere { font-size: calc(13px * var(--tx, 1)); color: var(--m-on-var); margin: 6px 0 10px; line-height: 1.45; }
 .dlglist { background: var(--m-c-high); border-radius: 12px; overflow: hidden; text-align: left; }
 .dlglist .row { cursor: default; }

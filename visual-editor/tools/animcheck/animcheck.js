@@ -10,6 +10,7 @@
 //            --at 1500,3000 (whole-screen frames at these times)
 "use strict";
 const http = require("http"), fs = require("fs"), path = require("path"), os = require("os"), cp = require("child_process");
+const { routeFonts } = require("../fonts.js");
 const { chromium } = require("playwright");
 const HERE = __dirname, VE = path.join(HERE, "..", ".."), WEB = path.join(VE, "web");
 const arg = (n, d) => { const i = process.argv.indexOf("--" + n); return i < 0 ? d : (process.argv[i + 1] && !process.argv[i + 1].startsWith("--") ? process.argv[i + 1] : true); };
@@ -47,7 +48,7 @@ const hr = () => Number(process.hrtime.bigint() / 1000000n), sleep = ms => new P
 async function openPage(browser, url) {
   const page = await browser.newPage({ viewport: { width: VW, height: VH }, deviceScaleFactor: 1, hasTouch: true });
   const errors = []; page.on("pageerror", e => errors.push(e.message)); page.on("console", m => { if (m.type() === "error" && !/Failed to load resource|net::ERR/.test(m.text())) errors.push(m.text()); });
-  await page.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
+  await routeFonts(page);
   await page.addInitScript(() => { try { localStorage.clear(); localStorage.setItem("morphe-visual-editor-v1-tutorial", "1"); ["tabs", "clean", "grouped"].forEach(x => localStorage.setItem("morphe-visual-editor-v1-tut-" + x, "1")); } catch (e) { /* no storage */ } });
   await page.addInitScript({ path: path.join(HERE, "probe.js") });
   const cdp = await page.context().newCDPSession(page);

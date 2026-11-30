@@ -163,12 +163,6 @@ html:not(.touchwait) .lt7[data-at="r"]:active > i { transform: translateX(calc(1
 .lt7[data-tone="pos"] > i, .theme-yt .lt7[data-tone="pos"] > i { background: var(--on-green); }
 .theme-yt .lt7[data-tone="pos"][data-at="l"] > span:first-of-type, .theme-yt .lt7[data-tone="pos"][data-at="r"] > span:last-of-type { color: var(--on-green-ink); }
 .row.dis .lt7 { opacity: var(--disabled, .38); }
-.designrow { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-.designrow .dsg { display: flex; align-items: center; gap: 10px; }
-.designrow { align-items: flex-end; flex-wrap: nowrap; }
-.designrow .dcol { display: grid; gap: 8px; justify-items: start; flex: 1; min-width: 0; }
-/* "Disable new design" sits beside the three-way toggle, centred on it (Max, Nov 22) */
-.designrow .drow { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; }
 /* "Disable new design" (Max, Nov 25 14:35): as wide as its longer line, no empty space at its right (a
    wrapped line left the box at its full max width), and a faded red, as an exit should look */
 .offnew { flex: none; display: inline-flex; align-items: center; gap: 6px; border: 1px solid rgba(255,140,128,.32); background: rgba(255,90,78,.09); color: #f0a49b; font: inherit; font-size: calc(12.5px * var(--tx, 1)); font-weight: 600; padding: 6px 11px 6px 9px; border-radius: 16px; cursor: pointer; text-align: left; line-height: 1.2; }
@@ -262,6 +256,7 @@ html:not(.touchwait) .lt7[data-at="r"]:active > i { transform: translateX(calc(1
 @keyframes wig { from { rotate: -.6deg; } to { rotate: .6deg; } }
 .themerow { gap: 8px !important; padding: 6px 4px 2px !important; cursor: default !important; }
 .themetog { flex: 1; display: flex; align-items: center; gap: 12px; padding: 6px 8px; border-radius: 8px; cursor: pointer; }
+.themetog .lt7 { margin-left: auto; flex: none; }
 .ordreset { display: inline-flex; align-items: center; gap: 6px; background: transparent; border: 1px solid rgba(255,255,255,.18); color: inherit; border-radius: 18px; padding: 7px 12px; font: 500 calc(12.5px * var(--tx, 1)) var(--font, inherit); cursor: pointer; }
 .ordreset svg { width: 16px; height: 16px; fill: currentColor; }
 .ordreset:disabled { opacity: .38; cursor: default; }
