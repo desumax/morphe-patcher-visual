@@ -12,8 +12,8 @@ html.inapp .devdone { display: none !important; } /* development markers stay in
 html.inapp .secpill { pointer-events: none; width: 40px; max-width: none; padding: 0; justify-content: center; } /* the icon alone: a round button like the back arrow, icon in its middle (it sat 2px off with the arrow's padding gone) */
 html.inapp .secpill .chev, html.inapp .secpill .lbl { display: none !important; }
 html.inapp .menutitle { display: none; flex: 1; min-width: 0; padding-left: 4px; font-size: calc(18px * var(--tx, 1)); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-html.inapp.menupage:not(.barmorph) .menutitle { display: block; }
-html.inapp.menupage:not(.barmorph) .secpill, html.inapp.menupage:not(.barmorph) #btnReset, html.inapp.menupage:not(.barmorph) .appbar .seg { display: none !important; }
+html.inapp.menupage .appbar:not(.barmorph) > .menutitle { display: block; }
+html.inapp.menupage .appbar:not(.barmorph) > :is(.secpill, #btnReset, .seg) { display: none !important; }
 html.inapp.menupage #pickScrim { display: none; }
 html.inapp.menupage .editor { visibility: hidden; }
 html.inapp #picker { left: 0; right: 0; top: var(--abh, 56px); bottom: 0; max-height: none; border-radius: 0; box-shadow: none; background: var(--m-bg); padding: 8px 12px 12px; transform: none; display: flex; flex-direction: column; overscroll-behavior: contain; }
@@ -61,7 +61,7 @@ html.inapp.cardgrow #picker .pick { opacity: 1; transform: none; transition: non
 html.inapp.cardgrow.grown #picker { visibility: hidden; }
 html.inapp.menupage.menupop .editor { visibility: visible; } /* under the menu growing out of the Back arrow (setMenu) */
 /* the bar between the screen's and the menu's (barMorph, app-post.js): the screen's layout, Reset order at its menu place */
-html.inapp.barmorph .appbar > .barord { display: inline-flex; position: absolute; margin: 0; }
+html.inapp .appbar.barmorph > .barord { display: inline-flex; position: absolute; }
 /* the top bar's parts keep a layer of their own: their fade-in with a card's growth ending used to change the
    page's layers mid-growth, and on the phone (Nov 30, recorded) the screen's icon, Reset, the toggle and the
    tab row were then missing for one frame while their new layers were drawn (Browsing, about half the opens) */

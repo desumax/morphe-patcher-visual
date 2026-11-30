@@ -407,27 +407,32 @@ if (INAPP) {
   // puts it and Reset order fades in at its menu place; at f = 1 it looks exactly like the menu's bar, which
   // takes over when the morph ends.
   let bm = null;
+  // Where the menu puts them is worked out from the bar alone (search last at its right edge, Reset order just
+  // before it, both centred in the bar), with the class on the bar only: trying the menu's layout on the
+  // whole page (classes on html) restyled every row of the screen at the swipe's first frame, a hitch at the
+  // start of every Back on a long screen (Max, Nov 30: the App card, also when swiping slowly).
   const barMorphStart = () => {
     barMorphEnd();
-    const root = document.documentElement, bar = document.querySelector(".appbar"), sr = $("btnSearch"), o = $("barOrd");
+    const bar = document.querySelector(".appbar"), sr = $("btnSearch"), o = $("barOrd");
     if (!bar || !sr || !o || !sr.offsetWidth) return;
-    const had = ["menupage", "pickopen"].map(c => root.classList.contains(c)), s0 = sr.getBoundingClientRect();
-    root.classList.add("menupage", "pickopen");
-    const b = bar.getBoundingClientRect(), s1 = sr.getBoundingClientRect(), o1 = o.getBoundingClientRect();
-    root.classList.toggle("menupage", had[0]); root.classList.toggle("pickopen", had[1]);
-    root.classList.add("barmorph");
-    o.style.left = (o1.left - b.left) + "px"; o.style.top = (o1.top - b.top) + "px";
-    bm = { sr, o, dx: s1.left - s0.left, base: +getComputedStyle(o).opacity || 1 };
+    const cs = getComputedStyle(bar), gap = parseFloat(cs.columnGap) || 0, pr = parseFloat(cs.paddingRight) || 0, pt = parseFloat(cs.paddingTop) || 0, pb = parseFloat(cs.paddingBottom) || 0;
+    const b = bar.getBoundingClientRect(), s0 = sr.getBoundingClientRect(), k = b.width / (bar.offsetWidth || 1) || 1;
+    const ss = getComputedStyle(sr), s1 = b.right - (pr + (parseFloat(ss.marginRight) || 0)) * k - s0.width; // search's left in the menu
+    bar.classList.add("barmorph");
+    const os = getComputedStyle(o), ml = parseFloat(os.marginLeft) || 0, mr = parseFloat(os.marginRight) || 0, ow = o.offsetWidth, oh = o.offsetHeight;
+    o.style.left = ((s1 - b.left) / k - (parseFloat(ss.marginLeft) || 0) - gap - mr - ow - ml).toFixed(2) + "px";
+    o.style.top = (pt + (bar.clientHeight - pt - pb - oh - (parseFloat(os.marginTop) || 0) - (parseFloat(os.marginBottom) || 0)) / 2).toFixed(2) + "px";
+    bm = { sr, o, bar, dx: (s1 - s0.left) / k, base: +os.opacity || 1 };
     sr.style.transition = o.style.transition = "none"; // it follows the finger itself (its press spring made it trail)
   };
   const barMorphDraw = f => { if (!bm) return; bm.sr.style.transform = `translateX(${(bm.dx * f).toFixed(2)}px)`; bm.o.style.opacity = String(bm.base * Math.min(1, Math.max(0, (f - .3) / .7))); };
   const barMorphGo = t => { if (!bm) return; bm.sr.style.transition = `transform ${t}`; bm.o.style.transition = `opacity ${t}`; };
   const barMorphFreeze = () => { if (!bm) return; const a = getComputedStyle(bm.sr).transform, b = getComputedStyle(bm.o).opacity; bm.sr.style.transition = bm.o.style.transition = "none"; bm.sr.style.transform = a; bm.o.style.opacity = b; };
   function barMorphEnd() {
-    if (!bm) return; const { sr, o } = bm; bm = null;
+    if (!bm) return; const { sr, o, bar } = bm; bm = null;
     // in place in this frame: search's own press spring (a transform transition) would carry it back
     sr.style.transition = o.style.transition = "none"; sr.style.transform = o.style.left = o.style.top = o.style.opacity = "";
-    document.documentElement.classList.remove("barmorph");
+    bar.classList.remove("barmorph");
     void getComputedStyle(sr).transform; void getComputedStyle(o).opacity;
     requestAnimationFrame(() => { if (!bm) sr.style.transition = o.style.transition = ""; });
   }
