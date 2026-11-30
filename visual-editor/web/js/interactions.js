@@ -402,7 +402,7 @@ function glideScrollTo(sc, targetOf, ms = 620) {
   const step = now => {
     if (rowGlide !== id) return;
     const raw = targetOf(); if (Number.isNaN(raw)) { rowGlide = null; return; }
-    const t = Math.min(1, (now - t0) / ms), y1 = Math.max(0, Math.min(sc.scrollHeight - sc.clientHeight, raw));
+    const t = Math.max(0, Math.min(1, (now - t0) / ms)), y1 = Math.max(0, Math.min(sc.scrollHeight - sc.clientHeight, raw));
     sc.scrollTop = y0 + (y1 - y0) * moveEase(t);
     // after the move, hold the row in place a little longer while late layout changes settle
     if (now - t0 < ms + 350) requestAnimationFrame(step); else rowGlide = null;
@@ -471,7 +471,8 @@ function rubberBand(sc, topEl, botEl) {
   // Every move the finger (or its fling) makes is handed to sc.__ownMove with how far the list really went:
   // on a touch screen the top bar follows only these (list.js barFollow). Whatever else moves the list (the
   // page keeping a card in place while one above it changes size, a jump to a setting) never moves the bar.
-  const scrollTo = y => { selfUntil = performance.now() + 120; const b = sc.scrollTop; sc.scrollTop = y; const d = sc.scrollTop - b; if (d && sc.__ownMove) sc.__ownMove(d); return d; };
+  // (never a position that is not a number: scrollTop = NaN put the list at its top for one frame, Max Nov 30)
+  const scrollTo = y => { if (!Number.isFinite(y)) return 0; selfUntil = performance.now() + 120; const b = sc.scrollTop; sc.scrollTop = y; const d = sc.scrollTop - b; if (d && sc.__ownMove) sc.__ownMove(d); return d; };
   // How far something else moved the list since the finger (or the fling) last put it at `at`. The page
   // keeps the card being read in place when a card above it changes size (scroll anchoring): the finger
   // used to put the list back where it was every frame, so it jumped back and forth (text doubled up,
@@ -497,7 +498,7 @@ function rubberBand(sc, topEl, botEl) {
       flingRaf = 0;
       // a jump to a setting wins over the fling; the page adjusting itself only moves where it goes on from
       const ext = shifted(at); if (Math.abs(ext) > 1) { if (performance.now() < progScrollUntil) return; s0 += ext; }
-      const x = Math.min(1, (now - t0) / plan.dur), i = Math.min(FLING_NB - 1, Math.floor(x * FLING_NB)), d = FLING_POS[i + 1] - FLING_POS[i];
+      const x = Math.max(0, Math.min(1, (now - t0) / plan.dur)), i = Math.min(FLING_NB - 1, Math.floor(x * FLING_NB)), d = FLING_POS[i + 1] - FLING_POS[i];
       const y = s0 + plan.dist * (FLING_POS[i] + d * (x * FLING_NB - i)), vel = d * FLING_NB * plan.dist / plan.dur * 1000, R = room();
       if (y <= 0 || y >= R) { scrollTo(y <= 0 ? 0 : R); if (x < 1) hitEnd(y <= 0, vel); return; }
       scrollTo(y); at = sc.scrollTop;

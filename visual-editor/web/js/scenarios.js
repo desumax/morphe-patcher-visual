@@ -189,7 +189,7 @@ function glideCap(gen, cap, from, to) {
     // clearing it here showed the real caption under the new copy (two lines drawn over each other)
     if (cap._gliding !== g) { g.remove(); return; }
     if (!g.isConnected || !cap.isConnected) { g.remove(); cap.style.opacity = ""; cap._gliding = null; return; }
-    const t = Math.min(1, (now - t0) / pairMs), e = moveEase(t), to = g._to;
+    const t = Math.max(0, Math.min(1, (now - t0) / pairMs)), e = moveEase(t), to = g._to;
     g.textContent = cap.textContent;
     // measured from the pair's centre, which the pair's own resize keeps in place
     g.style.left = `calc(50% + ${lerp(from.x, to.x, e)}px)`; g.style.top = lerp(from.y, to.y, e) + "px";
@@ -1723,7 +1723,7 @@ const liveGlides = {}, LIVE_GLIDE_MS = 260, liveEase = t => 1 - (1 - t) ** 3; //
 const LIVE_GLIDE_EASE = "cubic-bezier(.33,1,.68,1)";
 function liveGlide(k, v) {
   const id = k + "|" + (scSide ? scSide.i : 0), g = liveGlides[id], now = performance.now();
-  const at = g ? g.from + (g.to - g.from) * liveEase(Math.min(1, (now - g.t0) / LIVE_GLIDE_MS)) : v;
+  const at = g ? g.from + (g.to - g.from) * liveEase(Math.max(0, Math.min(1, (now - g.t0) / LIVE_GLIDE_MS))) : v;
   liveGlides[id] = { from: scLive ? at : v, to: v, t0: now };
   return scLive && g ? [at, v] : undefined;
 }
