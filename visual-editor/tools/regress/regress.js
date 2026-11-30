@@ -1184,7 +1184,7 @@ const CHECKS = [
       await p.waitForTimeout(500);
       const gid = await p.evaluate(() => groupOf("nav").id);
       const card = await p.$(`#pickGrid [data-group="${gid}"]`); await card.tap(); await p.waitForTimeout(40);
-      const r = await p.evaluate(() => { const e = document.querySelector(".editor"), a = e.getAnimations().find(x => !x.animationName && !x.transitionProperty); return a ? { kf: JSON.stringify(a.effect.getKeyframes()[0]), dur: a.effect.getTiming().duration } : null; });
+      const r = await p.evaluate(() => { const e = document.querySelector(".editor"), a = e.getAnimations().find(x => !x.animationName && !x.transitionProperty); return a ? { kf: JSON.stringify(a.effect.getKeyframes()[0]) + (a._clip ? JSON.stringify(a._clip.effect.getKeyframes()[0]) : ""), dur: a.effect.getTiming().duration } : null; });
       ok(r && /scale/.test(r.kf) && /border-?[Rr]adius|inset\(.*round/.test(r.kf), `the screen did not grow from its card: ${JSON.stringify(r)}`);
       await p.waitForTimeout(800);
       const easing = await p.evaluate(async () => { let e = null; const orig = Element.prototype.animate; Element.prototype.animate = function (k, o) { if (this.id === "picker") e = o && o.easing; return orig.call(this, k, o); }; $("btnBack").click(); await new Promise(r => setTimeout(r, 50)); Element.prototype.animate = orig; return e; });
@@ -1852,9 +1852,11 @@ const CHECKS = [
           await p.touchscreen.tap(c.x, c.y); await sleep(20);
           // the growth's first frame (it waits there for the new screen to be drawn)
           const g = await p.evaluate(() => { const ed = document.querySelector(".editor"), a = ed.getAnimations().find(x => x === ed._grow); if (!a) return null;
-            a.pause(); a.currentTime = 0; const b = ed.getBoundingClientRect(), k = b.height / ed.offsetHeight, cs = getComputedStyle(ed).clipPath;
+            // (the card's shape is cut on the content, #scroller, by the growth's twin animation a._clip)
+            const cl = a._clip; a.pause(); a.currentTime = 0; if (cl) { cl.pause(); cl.currentTime = 0; }
+            const b = ed.getBoundingClientRect(), k = b.height / ed.offsetHeight, cs = cl ? getComputedStyle($("scroller")).clipPath : getComputedStyle(ed).clipPath;
             const v = ((/inset\(([^)]*?)(?: round|\))/.exec(cs) || [])[1] || "0").trim().split(/\s+/).map(parseFloat), q = [v[0], v[1] ?? v[0], v[2] ?? v[0], v[3] ?? v[1] ?? v[0]];
-            a.play(); return [b.left + q[3] * k, b.top + q[0] * k, b.right - q[1] * k, b.bottom - q[2] * k]; });
+            a.play(); if (cl) cl.play(); return [b.left + q[3] * k, b.top + q[0] * k, b.right - q[1] * k, b.bottom - q[2] * k]; });
           await sleep(900);
           if (!g) { bad.push(`${c.name}: no growth`); continue; }
           const off = Math.max(...g.map((v, j) => Math.abs(v - c.r[j])));
@@ -2561,7 +2563,7 @@ const CHECKS = [
             if (root.classList.contains("peekback")) { const q = /matrix\(([^)]+)\)/.exec(es.transform); out.x = q ? Math.abs(+q[1].split(",")[4]) / ed.offsetWidth : 0; } // how far the old screen has slid
             if (!out.first && ed._grow && out.tap >= 0) { out.gone = out.x; out.bar = +getComputedStyle($("secPill")).opacity; out.kept = !!window.__card && window.__card.isConnected; }
             if (!out.first && ed._grow && out.tap >= 0) { // the growth's first frame: it waits there, as the card
-              const b = ed.getBoundingClientRect(), k = b.height / ed.offsetHeight, v = ((/inset\(([^)]*?)(?: round|\))/.exec(es.clipPath) || [])[1] || "0").trim().split(/\s+/).map(parseFloat), q = [v[0], v[1] ?? v[0], v[2] ?? v[0], v[3] ?? v[1] ?? v[0]];
+              const b = ed.getBoundingClientRect(), k = b.height / ed.offsetHeight, v = ((/inset\(([^)]*?)(?: round|\))/.exec(ed._grow._clip ? getComputedStyle($("scroller")).clipPath : es.clipPath) || [])[1] || "0").trim().split(/\s+/).map(parseFloat), q = [v[0], v[1] ?? v[0], v[2] ?? v[0], v[3] ?? v[1] ?? v[0]];
               out.first = [b.left + q[3] * k, b.top + q[0] * k, b.right - q[1] * k, b.bottom - q[2] * k];
             }
             out.fr.push({ x: root.classList.contains("peekback") ? out.x : root.classList.contains("menupage") ? 1 : 0, grow: root.classList.contains("cardgrow"), page: root.classList.contains("menupage"), menu: root.classList.contains("menupage") || root.classList.contains("peekback"), op: +es.opacity, sc: m ? +m[1] : 1, pk: +getComputedStyle(pk).opacity });

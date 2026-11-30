@@ -241,17 +241,24 @@ if (INAPP) {
     const dx = (r.left + r.width / 2 - b.left - b.width / 2) / k, dy = (r.top + r.height / 2 - b.top - b.height / 2) / k;
     const cut = Math.max(0, (h - r.height / k / s0) / 2), round = (rad / s0).toFixed(1);
     ed.style.transformOrigin = "50% 50%";
+    // The card's shape (the clip) is cut on the screen's content, not on the moving screen itself (Max, Nov 30:
+    // a rare frame with parts of the screen missing while a card opened, often Browsing and App > Miscellaneous;
+    // the phone: never once the clip was taken off). A clip that changes every frame keeps the screen's move
+    // on the page's own thread, where the screen is drawn again at each new size, and on a busy frame parts
+    // of it were not ready. The move alone runs by itself and the screen is drawn once.
+    const sc = $("scroller"), timing = { duration: DLG_OPEN_MS + 30, easing: cssVar("--spring-soft") || "ease-out" };
     const a = ed._grow = ed.animate([
-      { transform: `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px) scale(${s0.toFixed(3)})`, clipPath: `inset(${cut.toFixed(1)}px 0px ${cut.toFixed(1)}px 0px round ${round}px)`, opacity: 0 },
+      { transform: `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px) scale(${s0.toFixed(3)})`, opacity: 0 },
       { offset: .22, opacity: 1 },
-      { transform: "translate(0px, 0px) scale(1)", clipPath: "inset(0px 0px 0px 0px round 0px)", opacity: 1 }],
-      { duration: DLG_OPEN_MS + 30, easing: cssVar("--spring-soft") || "ease-out" });
+      { transform: "translate(0px, 0px) scale(1)", opacity: 1 }], timing);
+    const clip = sc.animate([{ clipPath: `inset(${cut.toFixed(1)}px 0px ${cut.toFixed(1)}px 0px round ${round}px)` }, { clipPath: "inset(0px 0px 0px 0px round 0px)" }], timing);
+    a._clip = clip;
     // Max, Nov 26 (every card: "animates open and then pops/flashes"). The new screen is drawn in the same
     // moment, so the first frame came late and the growth was already halfway (46% -> 82% in one frame):
     // it now waits, as the card, until the first frame is drawn and starts from there.
     __trace.mark("grow", `waits as the card at ${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.width)}x${Math.round(r.height)}`);
-    a.pause(); bar.forEach(x => x.pause());
-    requestAnimationFrame(() => requestAnimationFrame(() => { bar.forEach(x => x.play()); if (ed._grow === a) { a.play(); __trace.mark("grow", "plays"); covered(); } }));
+    a.pause(); clip.pause(); bar.forEach(x => x.pause());
+    requestAnimationFrame(() => requestAnimationFrame(() => { bar.forEach(x => x.play()); if (ed._grow === a) { a.play(); clip.play(); __trace.mark("grow", "plays"); covered(); } }));
     // Max's phone, Nov 29 (recorded with debug off, then traced): a tap within about 0.6 s of a Back showed
     // the whole menu for one frame near the end of the growth. At about 92% the WebView makes a new mask for
     // the screen's card-shaped clip, and after a Back it was sometimes drawn before it was ready: for that
@@ -261,7 +268,7 @@ if (INAPP) {
     // And at the end the menu under it (closed, but held in place while the screen grew) faded out over
     // the screen for 200 ms. It goes at once instead, the way the Back swipe puts it away (peekreset).
     const end = () => {
-      if (ed._grow !== a) return; ed._grow = null; ed.style.transformOrigin = "";
+      if (ed._grow !== a) return; ed._grow = null; ed.style.transformOrigin = ""; clip.cancel();
       __trace.mark("grow", a.playState === "finished" ? "ended" : "stopped early at " + Math.round(a.currentTime || 0) + " ms");
       quiet(); root.classList.remove("cardgrow", "grown");
     };

@@ -66,3 +66,9 @@ html.inapp.barmorph .appbar > .barord { display: inline-flex; position: absolute
    page's layers mid-growth, and on the phone (Nov 30, recorded) the screen's icon, Reset, the toggle and the
    tab row were then missing for one frame while their new layers were drawn (Browsing, about half the opens) */
 html.inapp .appbar > .secpill, html.inapp .appbar > #btnReset, html.inapp .appbar > .seg, html.inapp .appbar > .barord, html.inapp .appbar > .menutitle { will-change: opacity; }
+/* a card's growth: the card's shape is cut on the content (cardGrow), so the content carries the background */
+html.inapp.cardgrow .phone .editor { background: none !important; }
+html.inapp.cardgrow #scroller { background: var(--m-bg); }
+html.inapp.cardgrow .phone.theme-glass #scroller { background-color: var(--g-bg); background-image: var(--g-bg-img); background-size: var(--g-art-w, 100%) var(--g-art-h, 100%); background-position: 0 calc(-1 * var(--g-art-y, 0px)); background-repeat: no-repeat; }
+html.inapp.cardgrow .phone.theme-glass .app > .editor > #scroller { --g-art-y: calc(var(--g-art-top, 0px) + var(--abh, 56px)); } /* (--g-art-y is not inherited, glass.css) */
+html.inapp.cardgrow .phone.theme-glass .app.barhidden > .editor > #scroller { --g-art-y: var(--g-art-top, 0px); }
