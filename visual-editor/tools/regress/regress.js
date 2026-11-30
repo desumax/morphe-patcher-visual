@@ -1628,10 +1628,12 @@ const CHECKS = [
             if (box.classList.contains("gliding")) {
               // the moving fill and the landing copy that takes over from it
               const blobs = [...box.querySelectorAll(".glayer > i")].filter(i => box._glide && (i.parentNode === box._glide.layer || i.parentNode === box._glide.settle)).map(i => ({ r: i.getBoundingClientRect(), o: +getComputedStyle(i).opacity * +getComputedStyle(i.parentNode).opacity })).filter(b => b.r.width > 1);
-              box.querySelectorAll(":scope > .tab7 > .ol > .tx:not(.inkc)").forEach(tx => { const r = tx.getBoundingClientRect();
+              box.querySelectorAll(":scope > .tab7 > .ol > .tx:not(.inkc)").forEach(tx => { const R = tx.getBoundingClientRect();
+                // what is seen over the label's middle part: the label, and the dark copy's strip there at its strength (list.js inkPrep)
+                const cs = [...tx.parentNode.querySelectorAll(".inkc")], n = Math.max(1, cs.length), m = Math.floor(n / 2), c = cs[m];
+                const r = cs.length ? { left: R.left + R.width * m / n, right: R.left + R.width * (m + 1) / n, width: R.width / n } : R;
                 const cov = r.width ? Math.min(1, blobs.reduce((k, b) => k + Math.max(0, Math.min(b.r.right, r.right) - Math.max(b.r.left, r.left)) / r.width * b.o, 0)) : 0;
-                // what is seen: the label, and its dark copy on top at its strength (list.js inkPrep)
-                const c = tx.parentNode.querySelector(".inkc"), op = c ? +getComputedStyle(c).opacity : 0, l = lum(getComputedStyle(tx).color) * (1 - op) + (c ? lum(getComputedStyle(c).color) * op : 0);
+                const op = c ? +getComputedStyle(c).opacity : 0, l = lum(getComputedStyle(tx).color) * (1 - op) + (c ? lum(getComputedStyle(c).color) * op : 0);
                 out.push({ tab: tx.closest(".tab7").dataset.tab, cov, l }); });
             }
             requestAnimationFrame(f); };

@@ -1772,6 +1772,7 @@ function settledRim(el) {
 // every label gets a dark copy on top, whose strength follows the share of the label the fill covers, frame
 // by frame, as an animation of the same length (worked out in advance from the fill's frames); the labels
 // themselves stay light meanwhile. Nothing waits for the page.
+const INK_STRIP = 6;
 function inkPrep(box, frames, f) {
   const tabs = [...box.querySelectorAll(":scope > .tab7")], cur = tabs.find(b => b.getAttribute("aria-selected") === "true");
   if (!cur) return null;
@@ -1781,14 +1782,22 @@ function inkPrep(box, frames, f) {
   if (!off) return null;
   const last = frames.length - 1;
   const cover = (fr, r) => r.w > 0 ? Math.min(1, fr.reduce((k, q) => q.w > 1 && q.h > 1 ? k + Math.max(0, Math.min(q.x + q.w, r.x + r.w) - Math.max(q.x, r.x)) / r.w * Math.max(0, Math.min(1, q.o ?? 1)) : k, 0)) : 0;
+  // in narrow strips (INK_STRIP px), each cut out of a whole copy and faded by its own share: the fill's edge
+  // crosses a label strip by strip, so the letters under it are dark and the ones beside it light (one copy
+  // per label faded by the share of the whole label left a quarter of a label light under the fill's edge)
   const items = [];
   for (const b of tabs) {
     const tx = b.querySelector(".ol > .tx"); if (!tx) continue;
-    const r = gRect(tx, box), kf = frames.map((fr, j) => ({ opacity: +cover(fr, r).toFixed(3), offset: j / last }));
+    const r = gRect(tx, box), W = tx.offsetWidth, n = Math.max(1, Math.ceil(W / INK_STRIP));
     tx.style.transition = "none"; tx.style.color = off;
-    const c = tx.cloneNode(true); c.classList.add("inkc"); c.removeAttribute("id"); c.setAttribute("aria-hidden", "true");
-    c.style.cssText = `position:absolute;left:${tx.offsetLeft}px;top:${tx.offsetTop}px;width:${tx.offsetWidth}px;margin:0;color:var(--tab-ink);opacity:${kf[0].opacity};transition:none;pointer-events:none`;
-    tx.after(c); items.push({ c, kf });
+    for (let i = 0; i < n; i++) {
+      const a = W * i / n, z = W * (i + 1) / n, rs = { x: r.x + a * (r.w / (W || 1)), w: (z - a) * (r.w / (W || 1)) };
+      const kf = frames.map((fr, j) => ({ opacity: +cover(fr, rs).toFixed(3), offset: j / last }));
+      const c = tx.cloneNode(true); c.classList.add("inkc"); c.removeAttribute("id"); c.setAttribute("aria-hidden", "true");
+      // (the strips overlap by half a pixel, so no hairline shows between two dark ones)
+      c.style.cssText = `position:absolute;left:${tx.offsetLeft}px;top:${tx.offsetTop}px;width:${W}px;margin:0;color:var(--tab-ink);opacity:${kf[0].opacity};transition:none;pointer-events:none;clip-path:inset(-4px ${Math.max(0, W - z - .5).toFixed(2)}px -4px ${Math.max(0, a - .5).toFixed(2)}px)`;
+      tx.parentNode.appendChild(c); items.push({ c, kf });
+    }
   }
   return items;
 }
