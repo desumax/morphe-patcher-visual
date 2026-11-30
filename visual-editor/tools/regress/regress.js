@@ -305,6 +305,21 @@ const CHECKS = [
     },
   },
   {
+    name: "search-results-show-titles-as-written",
+    report: "Nov 30 (seen on the PC emulator): a search result's title showed \"Help &amp;amp; feedback\" instead of \"Help & feedback\" (marking the typed words went into the escaped text)",
+    async run() {
+      const { p, ctx } = await open();
+      const bad = [];
+      for (const q of ["hide m", "help amp", "p", "a", "hide & m"]) {
+        await p.evaluate(q => { setSearch(true); const e = $("q"); e.value = q; e.dispatchEvent(new Event("input", { bubbles: true })); }, q); await sleep(500);
+        bad.push(...await p.evaluate(q => [...document.querySelectorAll("#list .sres .ttl")].map(t => { const k = t.closest(".sres").dataset.res, want = title(k), got = t.textContent.trim();
+          return got === want ? null : `"${q}": "${got}" (title "${want}")`; }).filter(Boolean), q));
+      }
+      ok(!bad.length, `${bad.length} result titles were not shown as written: ${bad.slice(0, 4).join("; ")}`);
+      await ctx.close();
+    },
+  },
+  {
     name: "ghost-leaves-no-line",
     report: "Nov 24: going from a hidden part's setting (Create new segment button, hidden) to another (Use compact Skip button), the part narrowed away and left a red dashed line before it went (every hidden part)",
     async run() {
