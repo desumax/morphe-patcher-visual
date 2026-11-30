@@ -1614,6 +1614,38 @@ const CHECKS = [
     },
   },
   {
+    name: "tab-labels-stay-on-one-line-while-the-fill-glides",
+    report: "Nov 30 (Max, phone): going from Miniplayer to Player menu, Player menu showed on two lines inside its pill during the glide, one line again at its end; also Flying comments, not Ambient mode",
+    async run() {
+      const { p, ctx } = await open("app/index.html", { viewport: { width: 412, height: 915 }, touch: true });
+      for (const ui of ["glass", "m3"]) {
+        await p.evaluate(u => { uiPick(u); setPicker(false); }, ui); await sleep(1200);
+        // every tab label of every screen: its dark copies (list.js inkPrep) are one line, as wide as the label
+        const bad = [];
+        for (const g of await p.evaluate(() => GROUPS.map(g => g.tabs.map(t => t[0])))) {
+          await p.evaluate(id => quickSection(id), g[0]); await sleep(700);
+          bad.push(...await p.evaluate(() => { const box = $("tabs"), out = [];
+            if (!inkPrep(box, [[{ x: 0, w: 0, h: 0 }], [{ x: 0, w: 0, h: 0 }]], { x: -1e4, w: 1 })) return ["no dark copies were made"];
+            box.querySelectorAll(":scope > .tab7 > .ol > .tx:not(.inkc)").forEach(tx => { const R = tx.getBoundingClientRect();
+              tx.parentNode.querySelectorAll(".inkc").forEach(c => { const r = c.getBoundingClientRect();
+                if (r.height > R.height + 1 || r.width < R.width - .5) out.push(`${tx.textContent}: label ${R.width.toFixed(2)}x${R.height.toFixed(1)}, copy ${r.width.toFixed(2)}x${r.height.toFixed(1)}`); }); });
+            inkClear(box); return [...new Set(out)]; }));
+        }
+        ok(!bad.length, `${ui}: dark copies of tab labels broke onto two lines: ${bad.slice(0, 6).join("; ")}`);
+        // and the reported glide itself, Miniplayer to Player menu, frame by frame
+        await p.evaluate(() => quickSection("miniplayer")); await sleep(900);
+        await p.evaluate(() => { const box = $("tabs"), out = window.__wrap = []; window.__wrapOn = true;
+          const f = () => { if (!window.__wrapOn) return; box.querySelectorAll(".inkc").forEach(c => { const tx = c.parentNode.querySelector(".tx:not(.inkc)"); if (c.getBoundingClientRect().height > tx.getBoundingClientRect().height + 1) out.push(tx.textContent); }); requestAnimationFrame(f); };
+          requestAnimationFrame(f); });
+        const xy = await p.evaluate(() => { const r = document.querySelector('#tabs [data-tab="flyout"]').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
+        await p.touchscreen.tap(xy[0], xy[1]); await sleep(900);
+        const w = await p.evaluate(() => { window.__wrapOn = false; return [...new Set(window.__wrap)]; });
+        ok(!w.length, `${ui}: Miniplayer to Player menu: labels on two lines during the glide: ${w.join(", ")}`);
+      }
+      await ctx.close();
+    },
+  },
+  {
     name: "new-tab-label-is-dark-when-its-fill-lands",
     report: "Nov 30 (Max, phone): switching tabs quickly, the tapped tab's text stayed white and popped to black at the end of the transition; the phone recording: labels white on the white fill at 60 to 350 ms between taps",
     async run() {
@@ -1695,6 +1727,60 @@ const CHECKS = [
       ok(a.ops.some(v => v > .05 && v < .95), `the arrow: the screen's bar parts (icon, Reset, Original/Morphe) went in one step: ${a.ops.map(v => v.toFixed(2))}`);
       const ax = a.xs.slice(1).map((x, i) => Math.abs(x - a.xs[i]));
       ok(Math.max(...ax, Math.abs(a.xs[0])) < 90, `the arrow: search jumped to its menu place: ${a.xs.map(x => x.toFixed(0))}`);
+      await ctx.close();
+    },
+  },
+  {
+    name: "back-swipe-on-the-app-card-starts-without-restyling-the-page",
+    report: "Nov 30: the Back gesture on the App card hitches at its very start (also when swiping slowly); other cards are fine",
+    async run() {
+      const { p, ctx } = await open("app/index.html", { viewport: { width: 412, height: 915 }, touch: true });
+      await p.evaluate(() => { if (!pickerOpen) setPicker(true); }); await sleep(900);
+      await p.evaluate(() => document.querySelector('#pickGrid [data-group="g_app"]').click()); await sleep(1400);
+      const r = await p.evaluate(async () => {
+        const f = () => new Promise(r => requestAnimationFrame(r)), root = document.documentElement, sr = $("btnSearch"), o = $("barOrd"), bar = document.querySelector(".appbar");
+        // where the menu itself puts search and the Reset order (measured once, with the swipe not running)
+        const had = ["menupage", "pickopen"].map(c => root.classList.contains(c));
+        root.classList.add("menupage", "pickopen"); const b = bar.getBoundingClientRect(), want = { s: sr.getBoundingClientRect().left, o: o.getBoundingClientRect(), b };
+        root.classList.toggle("menupage", had[0]); root.classList.toggle("pickopen", had[1]); void root.offsetWidth;
+        // (peekback, the one class every card's Back has always set, is allowed; trying the menu's layout on the
+        // page, html.menupage and pickopen, also hid and showed the whole screen, which then painted again)
+        const mo = new MutationObserver(() => {}); mo.observe(root, { attributes: true, attributeFilter: ["class"], attributeOldValue: true });
+        morpheBackStart(0, 0); const cls = v => new Set((v || "").split(/\s+/).filter(Boolean)), atStart = [];
+        mo.takeRecords().forEach((m, i, l) => { const a = cls(m.oldValue), b = cls(i + 1 < l.length ? l[i + 1].oldValue : root.className);
+          [...a].filter(c => !b.has(c)).concat([...b].filter(c => !a.has(c))).filter(c => c !== "peekback").forEach(c => atStart.push(c)); }); morpheBackProgress(1, 9999); await f(); await f();
+        const got = { s: sr.getBoundingClientRect().left, o: o.getBoundingClientRect() };
+        morpheBackCancel(); await new Promise(r => setTimeout(r, 600)); mo.disconnect();
+        return { atStart, ds: got.s - want.s, dox: got.o.left - want.o.left, doy: (got.o.top + got.o.height / 2) - (want.o.top + want.o.height / 2), ow: want.o.width };
+      });
+      ok(r.atStart.length === 0, `Back's first frame changed the page's own classes, which restyles every row of a long screen (the hitch): ${r.atStart.join(", ")}`);
+      ok(r.ow > 0, "the Reset order is not in the menu's bar");
+      ok(Math.abs(r.ds) < 1.5, `at the end of the swipe search is ${r.ds.toFixed(1)} px off its place in the menu`);
+      ok(Math.abs(r.dox) < 1.5 && Math.abs(r.doy) < 1.5, `at the end of the swipe the Reset order is ${r.dox.toFixed(1)}, ${r.doy.toFixed(1)} px off its place in the menu`);
+      await ctx.close();
+    },
+  },
+  {
+    name: "scrolling-the-long-main-menu-keeps-its-glass",
+    report: "Nov 30 (Max, phone): scrolling the main page with Group screens into tabs off flashes text and controls, like the flash fixed before (a lens put on or taken off drops a toggle's words and thumb for a frame)",
+    async run() {
+      const { p, ctx } = await open("app/index.html", { viewport: { width: 412, height: 915 }, touch: true });
+      await p.evaluate(() => { uiPick("glass"); setGlassForce(2); }); await sleep(900);
+      await p.evaluate(() => { if (!pickerOpen) setPicker(true); }); await sleep(900);
+      await p.evaluate(() => { const t = document.querySelector("#pickGrid [data-group-toggle]"); if (t.getAttribute("aria-checked") === "true") t.click(); }); await sleep(1200);
+      await p.evaluate(() => { if (!pickerOpen) setPicker(true); $("picker").scrollTop = 0; }); await sleep(1000);
+      const r = await p.evaluate(async () => {
+        const pk = $("picker"), f = () => new Promise(r => requestAnimationFrame(r)), seen = [];
+        const key = () => [...lensOn].filter(e => pk.contains(e)).map(e => e.className).sort().join(",");
+        const room = pk.scrollHeight - pk.clientHeight; let prev = key(); const first = prev;
+        let on = true; (async () => { while (on) { const k = key(); if (k !== prev) { seen.push(`at ${Math.round(pk.scrollTop)}: [${k}]`); prev = k; } await f(); } })();
+        for (const [a, b] of [[0, room], [room, 0], [0, room / 2], [room / 2, 0]]) { for (let i = 1; i <= 20; i++) { pk.scrollTop = a + (b - a) * i / 20; await f(); } await new Promise(r => setTimeout(r, 600)); }
+        on = false; return { room, first, seen, gt: $("phone").dataset.gt, grouped: document.querySelector("#pickGrid [data-group-toggle]").getAttribute("aria-checked") };
+      });
+      ok(r.gt === "2" && r.grouped === "false", `setup: ${JSON.stringify(r)}`);
+      ok(r.room > 100, `setup: the menu does not scroll (${r.room})`);
+      ok(!r.seen.length, `the menu's glass changed as it scrolled (each change drops a toggle's words and thumb for a frame on the phone): ${r.seen.join("; ")}`);
+      ok(r.first.length > 0, "the menu's toggles have no glass at all");
       await ctx.close();
     },
   },

@@ -310,7 +310,12 @@ function liquidSync(t, menuToo) {
       if (seen.has(e) || (R.cap && n >= LENS_CAP)) return; seen.add(e);
       if (barAway && lensOn.has(e) && e.closest(".appbar")) { keep.add(e); return; }
       if (menuToo ? !menu.contains(e) : handing && menu.contains(e)) { if (lensOn.has(e)) keep.add(e); return; }
-      const b = e.getBoundingClientRect(); if (b.width < 4 || b.height < 4 || b.bottom < 0 || b.top > vh || b.right < 0 || b.left > vw) return;
+      // The menu's glass is dealt wherever it is in the menu: scrolling the long menu (Group screens into
+      // tabs off) put the lenses of its toggles on as they came into view and took them off as they left,
+      // once the scroll stopped, and on the phone a lens put on or taken off drops the toggle's words and
+      // thumb for a frame (Max, Nov 30: a flash when scrolling the main page). It has two toggles at most.
+      const b = e.getBoundingClientRect(); if (b.width < 4 || b.height < 4) return;
+      if (!menu.contains(e) && (b.bottom < 0 || b.top > vh || b.right < 0 || b.left > vw)) return;
       if (R.cap && scr.contains(e) && (b.bottom <= lt || b.top >= lb)) return;
       if (e.checkVisibility && !e.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true, opacityProperty: true, visibilityProperty: true })) return; // a closed menu or dialog
       n++;
