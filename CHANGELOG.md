@@ -6,6 +6,24 @@ Versions carry no "-" suffix: Manager treats those as prereleases and leaves the
 The patcher engine's own changelog is in docs/PATCHER-CHANGELOG.md.
 
 
+# [0.1.22](https://github.com/desumax/morphe-patcher-visual/compare/v0.1.21...v0.1.22) (2026-11-30)
+
+
+### Features
+
+* **YouTube - Visual settings editor:** The main menu has no grey line under the top bar and no "Visual settings" title
+
+
+### Bug Fixes
+
+* **YouTube - Visual settings editor:** Going back to the main menu (swipe, Back key or arrow): the top bar fades and search glides on the same clock as the slide, with no jumps
+* **YouTube - Visual settings editor:** Tabs: labels darken exactly where the fill is under them, with no white text or pop at the end
+* **YouTube - Visual settings editor:** Tabs: quick taps land on the last tab tapped without flipping between tabs
+* **YouTube - Visual settings editor:** Fullscreen to Player menu no longer draws the tab row over the preview
+* **YouTube - Visual settings editor:** Opening a card never shows a frame with parts of the screen missing (Browsing, App > Miscellaneous)
+* **YouTube - Visual settings editor:** A comparison after one with a cropped phone gets its own size
+
+
 # [0.1.21](https://github.com/desumax/morphe-patcher-visual/compare/v0.1.20...v0.1.21) (2026-11-29)
 
 

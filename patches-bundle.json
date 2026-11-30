@@ -1,6 +1,6 @@
 {
-  "created_at": "2026-11-29T21:57:21",
-  "description": "### Test 21 (2026-11-29)\n\n**Features**\n- Colour settings open a colour picker in the editor's design, and the preview follows the colour live\n- Library / You bottom menu filter and Feed flyout menu filter list their menus' items as toggles, each drawn where it sits in its menu\n- Feed > Home is grouped under headings\n- Editor text is 10% larger, with controls kept at their size\n- Glass: toggles, option pills, tabs and the value wheel bend their words only while they move\n- About 30 stories redrawn to match Morphe's code (Album cards, Loop count, Double-tap chapter skip, Autoplay in background and more)\n- Locked rows name the setting that unlocks them; rows with the same title say which screen they belong to\n\n**Bug Fixes**\n- No main menu flash when a card is opened right after Back (traced on the phone: the menu showed through for one frame)\n- Pictures in flex rows keep their shape (Artist cards and others)\n- Half phones fade over a shorter edge, and stories stay clear of the fade",
-  "download_url": "https://github.com/desumax/morphe-patcher-visual/releases/download/v0.1.21/morphe-visual-editor-0.1.21.mpp",
-  "version": "0.1.21"
+  "created_at": "2026-11-30T07:24:17",
+  "description": "### Test 22 (2026-11-30)\n\n**Features**\n- The main menu has no grey line under the top bar and no \"Visual settings\" title\n\n**Bug Fixes**\n- Going back to the main menu (swipe, Back key or arrow): the top bar fades and search glides on the same clock as the slide, with no jumps\n- Tabs: labels darken exactly where the fill is under them, with no white text or pop at the end\n- Tabs: quick taps land on the last tab tapped without flipping between tabs\n- Fullscreen to Player menu no longer draws the tab row over the preview\n- Opening a card never shows a frame with parts of the screen missing (Browsing, App > Miscellaneous)\n- A comparison after one with a cropped phone gets its own size",
+  "download_url": "https://github.com/desumax/morphe-patcher-visual/releases/download/v0.1.22/morphe-visual-editor-0.1.22.mpp",
+  "version": "0.1.22"
 }
