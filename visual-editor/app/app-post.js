@@ -70,7 +70,7 @@ if (INAPP) {
   let menuPage = false;
   const pickerToggle = setPicker;
   const menuTitle = document.createElement("div");
-  menuTitle.className = "menutitle"; menuTitle.textContent = "Visual settings";
+  menuTitle.className = "menutitle"; menuTitle.setAttribute("aria-hidden", "true"); // no title (Max, Nov 30); it stays as the space that keeps Reset order at the right
   $("secPill").before(menuTitle);
   // Reset order (list.js, shown while the menu is open) sits between the title and search
   menuTitle.after($("barOrd"));
@@ -129,6 +129,7 @@ if (INAPP) {
     const done = peek.done, es = getComputedStyle(ed), ps = getComputedStyle(pk), now = [es.transform, es.boxShadow, ps.transform, ps.opacity];
     clearTimeout(peek.timer);
     ed.style.transition = pk.style.transition = "none"; [ed.style.transform, ed.style.boxShadow, pk.style.transform, pk.style.opacity] = now;
+    barParts().forEach(x => { const o = getComputedStyle(x).opacity; x.style.transition = "none"; x.style.opacity = o; }); barMorphFreeze();
     void ed.offsetWidth; peek.hurried = true;
     // the rest of the way takes its share of HURRY_MS: a screen that is nearly gone does not leave the
     // menu standing still for the full time before the card grows (the phone: a pause of 5 to 8 frames)
@@ -186,22 +187,41 @@ if (INAPP) {
     const tap = !on && menuPage && opened && performance.now() - opened.t < 1000 && opened;
     __trace.mark("nav", on ? `the menu takes over${src ? " (grows out of " + (src.id || "a button") + ")" : src === null ? " (already in place)" : ""}` : menuPage ? `the menu is left for ${section}${tap ? ", growing out of its card" : " WITHOUT a card to grow from"}` : "the menu is closed (it was not the page)");
     opened = null;
+    // a bar morph still running (the arrow's, below) is in place at once
+    clearTimeout(barArrowT); if (bm && !peek) { barMorphEnd(); barParts().forEach(x => { x.style.opacity = x.style.transition = ""; }); }
+    // the Back arrow: the screen's bar parts fade and the menu's bar comes in while the menu grows out of the
+    // arrow, as they do with the Back slide (the phone, Nov 30: they went in one frame, then search jumped)
+    const arrow = on && !menuPage && src && !GLIDE_REDUCED.matches;
+    if (arrow) barMorphStart();
     menuPage = on;
     document.documentElement.classList.toggle("menupage", on);
     if (on) { $("scroller").scrollTop = 0; $("app").classList.remove("barhidden"); }
     // opening: from the Back arrow when it was tapped, else no growth (Back key, swipe: the menu is the page
     // underneath). Closing: the menu doesn't shrink into a button, the screen grows from its card instead.
     pickerToggle(on, on ? (src === undefined ? null : src) : null);
+    // the menu growing out of the Back arrow grows over the screen, which stays drawn under it until the menu
+    // covers it (Max's phone, Nov 30, recorded: the screen went at once, an empty frame, then the menu grew)
+    const pop = on && $("picker")._pop, root = document.documentElement;
+    root.classList.toggle("menupop", !!pop);
+    if (pop) pop.finished.catch(() => {}).then(() => { const now = $("picker")._pop; if (!now || now === pop) root.classList.remove("menupop"); /* (unless a newer pop runs) */ });
     $("app").style.setProperty("--abh", document.querySelector(".appbar").offsetHeight + "px");
     // The top bar's parts that have just appeared fade in: with the screen's growth when there is one (they
     // stood there at full strength while the screen was still unseen), else over a few frames. On Max's phone
     // (Nov 28, recorded) a part shown at once was sometimes drawn half-made on its first frame, as a
     // blurred blob without its icon; at no strength that frame is not seen.
-    const bar = GLIDE_REDUCED.matches ? [] : [...document.querySelectorAll(on ? ".appbar .menutitle, .appbar > .barord" : ".appbar .secpill, .appbar #btnReset, .appbar .seg")].filter(x => x.offsetWidth)
+    if (arrow && bm) {
+      const t = `${BAR_ARROW_MS}ms cubic-bezier(.2, .8, .3, 1)`, parts = barParts().filter(x => x.offsetWidth);
+      barMorphDraw(0); parts.forEach(x => { x.style.transition = "none"; x.style.opacity = getComputedStyle(x).opacity; }); void document.querySelector(".appbar").offsetWidth;
+      barMorphGo(t); barMorphDraw(1); parts.forEach(x => { x.style.transition = `opacity ${t}`; x.style.opacity = "0"; });
+      barArrowT = setTimeout(() => { if (!bm || peek) return; barMorphEnd(); parts.forEach(x => { x.style.opacity = x.style.transition = ""; }); quiet(); }, BAR_ARROW_MS + 20);
+    }
+    // (after a Back slide or the arrow the menu's bar is already in place: src null, or the morph above)
+    const bar = GLIDE_REDUCED.matches || (on && (src === null || arrow)) ? [] : [...document.querySelectorAll(on ? ".appbar .menutitle, .appbar > .barord" : ".appbar .secpill, .appbar #btnReset, .appbar .seg")].filter(x => x.offsetWidth)
       .map(x => x.animate([{ opacity: 0, offset: 0 }], { duration: tap ? BAR_IN_MS + 40 : BAR_IN_MS, easing: "ease-out", fill: "backwards" }));
     if (tap) cardGrow(tap.rect, tap.radius, bar);
   }
-  const BAR_IN_MS = 140, GROWN_AT = .7; // (share of the growth's time after which the screen covers the menu)
+  const BAR_IN_MS = 140, BAR_ARROW_MS = 260, GROWN_AT = .7;
+  let barArrowT = 0; // (share of the growth's time after which the screen covers the menu)
   // A card opens its screen the way a popup opens from its button (Max, Nov 25: "cards on the main menu also
   // have a pop-in animation with the appropriate morph effect"): the screen starts as the card, in its
   // place and with its round corners, and grows to the whole page with the soft spring while the menu stays
@@ -221,17 +241,24 @@ if (INAPP) {
     const dx = (r.left + r.width / 2 - b.left - b.width / 2) / k, dy = (r.top + r.height / 2 - b.top - b.height / 2) / k;
     const cut = Math.max(0, (h - r.height / k / s0) / 2), round = (rad / s0).toFixed(1);
     ed.style.transformOrigin = "50% 50%";
+    // The card's shape (the clip) is cut on the screen's content, not on the moving screen itself (Max, Nov 30:
+    // a rare frame with parts of the screen missing while a card opened, often Browsing and App > Miscellaneous;
+    // the phone: never once the clip was taken off). A clip that changes every frame keeps the screen's move
+    // on the page's own thread, where the screen is drawn again at each new size, and on a busy frame parts
+    // of it were not ready. The move alone runs by itself and the screen is drawn once.
+    const sc = $("scroller"), timing = { duration: DLG_OPEN_MS + 30, easing: cssVar("--spring-soft") || "ease-out" };
     const a = ed._grow = ed.animate([
-      { transform: `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px) scale(${s0.toFixed(3)})`, clipPath: `inset(${cut.toFixed(1)}px 0px ${cut.toFixed(1)}px 0px round ${round}px)`, opacity: 0 },
+      { transform: `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px) scale(${s0.toFixed(3)})`, opacity: 0 },
       { offset: .22, opacity: 1 },
-      { transform: "translate(0px, 0px) scale(1)", clipPath: "inset(0px 0px 0px 0px round 0px)", opacity: 1 }],
-      { duration: DLG_OPEN_MS + 30, easing: cssVar("--spring-soft") || "ease-out" });
+      { transform: "translate(0px, 0px) scale(1)", opacity: 1 }], timing);
+    const clip = sc.animate([{ clipPath: `inset(${cut.toFixed(1)}px 0px ${cut.toFixed(1)}px 0px round ${round}px)` }, { clipPath: "inset(0px 0px 0px 0px round 0px)" }], timing);
+    a._clip = clip;
     // Max, Nov 26 (every card: "animates open and then pops/flashes"). The new screen is drawn in the same
     // moment, so the first frame came late and the growth was already halfway (46% -> 82% in one frame):
     // it now waits, as the card, until the first frame is drawn and starts from there.
     __trace.mark("grow", `waits as the card at ${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.width)}x${Math.round(r.height)}`);
-    a.pause(); bar.forEach(x => x.pause());
-    requestAnimationFrame(() => requestAnimationFrame(() => { bar.forEach(x => x.play()); if (ed._grow === a) { a.play(); __trace.mark("grow", "plays"); covered(); } }));
+    a.pause(); clip.pause(); bar.forEach(x => x.pause());
+    requestAnimationFrame(() => requestAnimationFrame(() => { bar.forEach(x => x.play()); if (ed._grow === a) { a.play(); clip.play(); __trace.mark("grow", "plays"); covered(); } }));
     // Max's phone, Nov 29 (recorded with debug off, then traced): a tap within about 0.6 s of a Back showed
     // the whole menu for one frame near the end of the growth. At about 92% the WebView makes a new mask for
     // the screen's card-shaped clip, and after a Back it was sometimes drawn before it was ready: for that
@@ -241,7 +268,7 @@ if (INAPP) {
     // And at the end the menu under it (closed, but held in place while the screen grew) faded out over
     // the screen for 200 ms. It goes at once instead, the way the Back swipe puts it away (peekreset).
     const end = () => {
-      if (ed._grow !== a) return; ed._grow = null; ed.style.transformOrigin = "";
+      if (ed._grow !== a) return; ed._grow = null; ed.style.transformOrigin = ""; clip.cancel();
       __trace.mark("grow", a.playState === "finished" ? "ended" : "stopped early at " + Math.round(a.currentTime || 0) + " ms");
       quiet(); root.classList.remove("cardgrow", "grown");
     };
@@ -370,9 +397,45 @@ if (INAPP) {
   const canPeek = () => !menuPage && !$("dlg").classList.contains("open") && !($("tut") && $("tut").classList.contains("on")) && !searching;
   const peekW = () => ed.offsetWidth || innerWidth;
   // f: how far the screen has gone (0 = in place, 1 = gone)
+  // the screen's own top bar parts (its icon, Reset, Original / Morphe) leave with the screen: they fade as it
+  // slides away, on the same clock, the way they fade in with its growth (Max, Nov 30: on Back they stood still
+  // for the whole slide and then swapped in one step)
+  const barParts = () => [...document.querySelectorAll(".appbar .secpill, .appbar #btnReset, .appbar .seg")];
+  // ...and the menu's own top bar comes in on that clock (Max, Nov 30: leaving a card, the main menu's bar
+  // changed out of time with the slide; the phone: search jumped to the right edge in one frame after it).
+  // barMorph holds the bar in the screen's layout (.barmorph, app.css) while search moves to where the menu
+  // puts it and Reset order fades in at its menu place; at f = 1 it looks exactly like the menu's bar, which
+  // takes over when the morph ends.
+  let bm = null;
+  const barMorphStart = () => {
+    barMorphEnd();
+    const root = document.documentElement, bar = document.querySelector(".appbar"), sr = $("btnSearch"), o = $("barOrd");
+    if (!bar || !sr || !o || !sr.offsetWidth) return;
+    const had = ["menupage", "pickopen"].map(c => root.classList.contains(c)), s0 = sr.getBoundingClientRect();
+    root.classList.add("menupage", "pickopen");
+    const b = bar.getBoundingClientRect(), s1 = sr.getBoundingClientRect(), o1 = o.getBoundingClientRect();
+    root.classList.toggle("menupage", had[0]); root.classList.toggle("pickopen", had[1]);
+    root.classList.add("barmorph");
+    o.style.left = (o1.left - b.left) + "px"; o.style.top = (o1.top - b.top) + "px";
+    bm = { sr, o, dx: s1.left - s0.left, base: +getComputedStyle(o).opacity || 1 };
+    sr.style.transition = o.style.transition = "none"; // it follows the finger itself (its press spring made it trail)
+  };
+  const barMorphDraw = f => { if (!bm) return; bm.sr.style.transform = `translateX(${(bm.dx * f).toFixed(2)}px)`; bm.o.style.opacity = String(bm.base * Math.min(1, Math.max(0, (f - .3) / .7))); };
+  const barMorphGo = t => { if (!bm) return; bm.sr.style.transition = `transform ${t}`; bm.o.style.transition = `opacity ${t}`; };
+  const barMorphFreeze = () => { if (!bm) return; const a = getComputedStyle(bm.sr).transform, b = getComputedStyle(bm.o).opacity; bm.sr.style.transition = bm.o.style.transition = "none"; bm.sr.style.transform = a; bm.o.style.opacity = b; };
+  function barMorphEnd() {
+    if (!bm) return; const { sr, o } = bm; bm = null;
+    // in place in this frame: search's own press spring (a transform transition) would carry it back
+    sr.style.transition = o.style.transition = "none"; sr.style.transform = o.style.left = o.style.top = o.style.opacity = "";
+    document.documentElement.classList.remove("barmorph");
+    void getComputedStyle(sr).transform; void getComputedStyle(o).opacity;
+    requestAnimationFrame(() => { if (!bm) sr.style.transition = o.style.transition = ""; });
+  }
   const peekDraw = f => {
     const s = peek.edge === 1 ? -1 : 1, w = peekW();
     peek.f = f;
+    barParts().forEach(x => { if (x._peekBase == null) x._peekBase = +getComputedStyle(x).opacity; x.style.opacity = String(x._peekBase * Math.max(0, 1 - f * 1.4)); }); // (from its own look: a greyed Reset stays greyed)
+    barMorphDraw(f);
     ed.style.transform = `translateX(${s * f * w}px)`;
     ed.style.boxShadow = `${-s * 6}px 0 24px rgba(0,0,0,${(.45 * (1 - f * .6)).toFixed(3)})`;
     pk.style.transform = `translateX(${-s * 30 * (1 - f)}%)`;
@@ -394,6 +457,8 @@ if (INAPP) {
     if (closeMenu) pk.classList.remove("open");
     root.classList.remove("peekback");
     ed.style.transition = ed.style.transform = ed.style.boxShadow = ed.style.opacity = pk.style.opacity = pk.style.transform = pk.style.transition = "";
+    barParts().forEach(x => { x.style.opacity = x.style.transition = ""; x._peekBase = null; });
+    barMorphEnd();
     void pk.offsetWidth; void ed.offsetWidth; // the final look is worked out now, with transitions off
     peek = null;
   };
@@ -407,6 +472,7 @@ if (INAPP) {
     if (__trace.flag("nogrow")) ms = 0;
     const t = `${ms}ms ${ease}`, still = !ms || Math.abs(peekGone() - f) < .004, p = peek;
     ed.style.transition = `transform ${t}, box-shadow ${t}`; pk.style.transition = `transform ${t}, opacity ${t}`;
+    barParts().forEach(x => { x.style.transition = `opacity ${t}`; }); barMorphGo(t);
     peekDraw(f); p.done = done;
     if (ed._peekEnd) ed.removeEventListener("transitionend", ed._peekEnd);
     const over = () => {
@@ -457,6 +523,7 @@ if (INAPP) {
     // and on the phone the UI design toggle was drawn without its words and thumb for one of them.
     ed.style.transition = pk.style.transition = "none"; pk.style.transform = "none";
     placeSeg3(); liquidSync(0, true);
+    barMorphStart();
     peekDraw(0);
   };
   window.morpheBackProgress = (p, x) => { if (lp) lpDraw(leaveAt(p, x)); else if (peek && !peek.timer && !peek.leaving) peekDraw(peekAt(p, x)); };

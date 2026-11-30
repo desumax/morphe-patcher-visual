@@ -1742,7 +1742,7 @@ function fillPaint(cs) {
 }
 // the same for an element, read without its transitions (a value caught mid-change would land wrong)
 function settledPaint(el) { const keep = el.style.transition; el.style.transition = "none"; const p = fillPaint(getComputedStyle(el)); void el.offsetWidth; el.style.transition = keep; return p; }
-function glideStop(box) { if (box._handoff) { box._handoff.remove(); box._handoff = null; } const g = box._glide; if (g) { box._glide = null; if (g.lensEnd) g.lensEnd(); g.anims.forEach(a => a.cancel()); g.layer.remove(); if (g.settle) g.settle.remove(); box.classList.remove("gliding", "glanding"); if (g.to) g.to.classList.remove("glto"); (g.path || []).forEach(c => c.classList.remove("gpath")); } }
+function glideStop(box) { if (box._handoff) { box._handoff.remove(); box._handoff = null; } const g = box._glide; if (g) { box._glide = null; inkClear(box); if (g.lensEnd) g.lensEnd(); g.anims.forEach(a => a.cancel()); g.layer.remove(); if (g.settle) g.settle.remove(); box.classList.remove("gliding", "glanding"); if (g.to) g.to.classList.remove("glto"); (g.path || []).forEach(c => c.classList.remove("gpath")); } }
 // o: bg (the new colour), fromBg (the old one, if it differs), rim (the part's box-shadow), paint (fillPaint:
 // its background image), radius (the thumb's corner), z (layer stacking), to (the element landed on, when it
 // has a look of its own while the colour moves), done (called once the colour has landed or the glide was
@@ -1764,6 +1764,59 @@ function settledBg(el) {
 function settledRim(el) {
   const keep = el.style.transition; el.style.transition = "none";
   const sh = getComputedStyle(el).boxShadow; void el.offsetWidth; el.style.transition = keep; return sh;
+}
+// A tab's label is dark exactly where the white fill is under it (Max, Nov 30, and the phone recordings: quick
+// taps left labels white on the white fill for 100 to 300 ms; then, with colours set every frame from the
+// page's own script, still light on the fill in 35 of 48 pairs, as the page is busy drawing the new tab's
+// screen while the fill moves by itself). The colours now run on the fill's own clock, where the fill does:
+// every label gets a dark copy on top, whose strength follows the share of the label the fill covers, frame
+// by frame, as an animation of the same length (worked out in advance from the fill's frames); the labels
+// themselves stay light meanwhile. Nothing waits for the page.
+const INK_STRIP = 6;
+function inkPrep(box, frames, f) {
+  const tabs = [...box.querySelectorAll(":scope > .tab7")], cur = tabs.find(b => b.getAttribute("aria-selected") === "true");
+  if (!cur) return null;
+  // the colour off the fill: an unpicked tab's, one the fill does not start on (not mid-change)
+  const plain = tabs.find(b => b !== cur && (() => { const r = gRect(b, box); return r.x + r.w < f.x || r.x > f.x + f.w; })());
+  const off = plain && getComputedStyle(plain.querySelector(".tx")).color;
+  if (!off) return null;
+  const last = frames.length - 1;
+  const cover = (fr, r) => r.w > 0 ? Math.min(1, fr.reduce((k, q) => q.w > 1 && q.h > 1 ? k + Math.max(0, Math.min(q.x + q.w, r.x + r.w) - Math.max(q.x, r.x)) / r.w * Math.max(0, Math.min(1, q.o ?? 1)) : k, 0)) : 0;
+  // in narrow strips (INK_STRIP px), each cut out of a whole copy and faded by its own share: the fill's edge
+  // crosses a label strip by strip, so the letters under it are dark and the ones beside it light (one copy
+  // per label faded by the share of the whole label left a quarter of a label light under the fill's edge)
+  const items = [];
+  for (const b of tabs) {
+    const tx = b.querySelector(".ol > .tx"); if (!tx) continue;
+    const r = gRect(tx, box), W = tx.offsetWidth, n = Math.max(1, Math.ceil(W / INK_STRIP));
+    tx.style.transition = "none"; tx.style.color = off;
+    for (let i = 0; i < n; i++) {
+      const a = W * i / n, z = W * (i + 1) / n, rs = { x: r.x + a * (r.w / (W || 1)), w: (z - a) * (r.w / (W || 1)) };
+      const kf = frames.map((fr, j) => ({ opacity: +cover(fr, rs).toFixed(3), offset: j / last }));
+      const c = tx.cloneNode(true); c.classList.add("inkc"); c.removeAttribute("id"); c.setAttribute("aria-hidden", "true");
+      // (the strips overlap by half a pixel, so no hairline shows between two dark ones)
+      c.style.cssText = `position:absolute;left:${tx.offsetLeft}px;top:${tx.offsetTop}px;width:${W}px;margin:0;color:var(--tab-ink);opacity:${kf[0].opacity};transition:none;pointer-events:none;clip-path:inset(-4px ${Math.max(0, W - z - .5).toFixed(2)}px -4px ${Math.max(0, a - .5).toFixed(2)}px)`;
+      tx.parentNode.appendChild(c); items.push({ c, kf });
+    }
+  }
+  return items;
+}
+// the dark copies run (also the lens copy's, the words seen while the glass lens bends them)
+function inkRun(box, items, copy, dur) {
+  const anims = [], cs = copy ? [...copy.querySelectorAll(".inkc")] : [];
+  items.forEach((it, i) => {
+    anims.push(it.c.animate(it.kf, { duration: dur, easing: "linear", fill: "forwards" }));
+    if (cs[i]) anims.push(cs[i].animate(it.kf, { duration: dur, easing: "linear", fill: "forwards" }));
+  });
+  return anims;
+}
+function inkClear(box) {
+  if (!box.matches(".tabs7")) return;
+  box.querySelectorAll(":scope > .tab7 .inkc").forEach(c => c.remove());
+  const txs = [...box.querySelectorAll(":scope > .tab7 > .ol > .tx")]; if (!txs.some(tx => tx.style.color || tx.style.transition)) return;
+  // back to their own colours in this frame (a label easing from light to dark after the fill landed popped)
+  txs.forEach(tx => { tx.style.transition = "none"; tx.style.color = ""; }); txs.forEach(tx => void getComputedStyle(tx).color);
+  requestAnimationFrame(() => txs.forEach(tx => { if (!box.querySelector(".inkc")) tx.style.transition = ""; }));
 }
 function glideRun(box, f, t, o) {
   const prev = box._glide; glideStop(box); if (prev && prev.done) prev.done(true);
@@ -1813,17 +1866,20 @@ function glideRun(box, f, t, o) {
   // words at the edges of the moving colour, more the faster it moves and not at all once it settles; the
   // control's own words hide under the copy meanwhile, so no word is drawn twice. Every glide gets it: toggles,
   // option pills, tabs, the segmented controls (Max, Nov 29 PM: tabs never bent, toggles looked doubled).
-  let lensEnd = null;
+  const ink = box.matches(".tabs7") ? inkPrep(box, frames, f) : null;
+  let lensEnd = null, lensCopy = null;
   if (motionLensOK() && !box.closest(".lenscopy") && box.offsetWidth) {
     const ctr = fr => { let m = 0, sx = 0, sy = 0; fr.forEach(q => { const a = Math.max(0, q.w) * Math.max(0, q.h) * (q.o ?? 1); m += a; sx += a * (q.x + q.w / 2); sy += a * (q.y + q.h / 2); }); return m > 1 ? [sx / m, sy / m] : null; };
     let c = [f.x + f.w / 2, f.y + f.h / 2]; const cs = frames.map(fr => (c = ctr(fr) || c));
     const sp = cs.map((q, j) => j ? Math.hypot(q[0] - cs[j - 1][0], q[1] - cs[j - 1][1]) : 0), top = Math.max(1, ...sp);
-    const copy = lensCopyOf(box), inst = lensInstance(copy, lensMap(t.w, t.h, Math.min(o.radius ?? 999, t.w / 2, t.h / 2), LENS_MOTION));
+    const copy = lensCopy = lensCopyOf(box), inst = lensInstance(copy, lensMap(t.w, t.h, Math.min(o.radius ?? 999, t.w / 2, t.h / 2), LENS_MOTION));
     box.classList.add("lensing");
     let k = 0, raf = 0, peaked = false;
     const step = () => {
       const a = anims[0], ct = a && a.currentTime; if (ct == null || !copy.isConnected) return;
-      const jf = Math.min(last, ct / STEP), j = Math.floor(jf), u = jf - j, q0 = cs[j], q1 = cs[Math.min(last, j + 1)];
+      // (clamped: on the phone a glide's time read below 0 for a frame, the step threw, and the copy stood
+      // frozen with the row's own words hidden, so every tab label was missing until the glide ended)
+      const jf = Math.max(0, Math.min(last, ct / STEP)) || 0, j = Math.floor(jf), u = jf - j, q0 = cs[j], q1 = cs[Math.min(last, j + 1)];
       const x = q0[0] + (q1[0] - q0[0]) * u, y = q0[1] + (q1[1] - q0[1]) * u, v = sp[Math.min(last, j + 1)] / top;
       k += (Math.min(1, v * 1.6) - k) * .35; // eased toward the speed: rises with the motion, falls as it settles
       if (k > .3) peaked = true;
@@ -1876,6 +1932,7 @@ function glideRun(box, f, t, o) {
   box.prepend(layer); if (settle) box.prepend(settle); // the copy under the moving colour
   box.classList.add("gliding");
   const g = box._glide = { layer, settle, anims, done: o.done, path, to: settle && o.to, lensEnd: () => lensEnd && lensEnd() };
+  if (ink) anims.push(...inkRun(box, ink, lensCopy && lensCopy.isConnected ? lensCopy : null, last * STEP));
   // the control's own fill comes back without its transitions (done turns them off for a frame)
   // Nov 24 (Max: the static part popped in at the end, and a glass thumb got its rim back at once): the
   // control's own fill, rim and label colour come back under the landed colour, which then fades out over
@@ -1887,7 +1944,7 @@ function glideRun(box, f, t, o) {
     // event runs just before the frame's rAF callbacks, so a "transitions off until the next rAF" in done
     // was undone before the style was worked out, and a glass tab faded from see-through grey to white
     // (and its label from light to dark) after the colour had landed: settled() works the style out at once.
-    settled([...box.children].filter(c => c !== layer && c !== settle), () => { if (o.done) o.done(false); box.classList.remove("gliding", "glanding"); if (g.to) g.to.classList.remove("glto"); path.forEach(c => c.classList.remove("gpath")); });
+    settled([...box.children].filter(c => c !== layer && c !== settle), () => { if (o.done) o.done(false); inkClear(box); box.classList.remove("gliding", "glanding"); if (g.to) g.to.classList.remove("glto"); path.forEach(c => c.classList.remove("gpath")); });
     if (box._handoff) box._handoff.remove();
     // landed: the moving colour is gone and the copy looks exactly like the part now drawn under it
     if (settle) { layer.remove(); settle.remove(); return; }

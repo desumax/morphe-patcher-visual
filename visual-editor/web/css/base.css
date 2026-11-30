@@ -176,7 +176,7 @@ html:not(.inapp) .picker:has(.pg.pgroups) { bottom: 8px; max-height: none; }
    the screen makes room for it then (the menu covers the screen) */
 .appbar > .barord { display: none; flex: none; margin-left: auto; padding: 6px 11px; font-size: calc(13px * var(--tx, 1)); white-space: nowrap; }
 html.pickopen .appbar > .barord { display: inline-flex; }
-html.pickopen .appbar .seg, html.pickopen #btnReset { display: none; }
+html.pickopen:not(.barmorph) .appbar .seg, html.pickopen:not(.barmorph) #btnReset { display: none; } /* (.barmorph, app-post.js: they fade with the Back arrow's morph) */
 /* the frame's line is drawn on top of the preview (::after), not as a border around it: the clipped
    preview bled into a real border's anti-aliased corners and made them look thin and grey. The box
    itself doesn't clip (that cut the line's own edge pixels); the preview and canvas clip just inside the
@@ -184,6 +184,7 @@ html.pickopen .appbar .seg, html.pickopen #btnReset { display: none; }
 .stagebox > .stage, .stagebox > .canvas { border-radius: 14px; clip-path: inset(.75px round 13.25px); }
 .stagebox::after { content: ""; position: absolute; inset: 0; border: 1.5px solid var(--m-outline, #5f6368); border-radius: inherit; pointer-events: none; z-index: 50; transition: border-color .25s; }
 .stagebox { position: relative; margin: 4px 3.5px 4px; border-radius: 14px; box-shadow: 0 0 0 1px rgba(0,0,0,.6), 0 4px 14px rgba(0,0,0,.45); transition: border-color .25s; }
+.stagebox.sizing { overflow: clip; } /* (select.js switchSection: the frame growing to a taller preview) */
 .stagebox.changed::after { animation: framepulse .7s var(--ease); }
 @keyframes framepulse { 0% { border-color: var(--ring-on); box-shadow: inset 0 0 0 3px rgba(76,199,100,.35); } 100% { } }
 .stick { box-shadow: 0 1px 0 var(--m-outline, #444), 0 6px 10px -6px rgba(0,0,0,.6); }

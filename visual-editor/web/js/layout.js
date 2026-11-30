@@ -259,6 +259,10 @@ function lensTint(c) {
   for (const [e, d] of c._tint || []) { const col = getComputedStyle(e).color; if (d.style.color !== col) d.style.color = col; }
   // a tapped tab scrolls its row into view while the fill glides: the copy follows the row every frame
   const box = c.previousElementSibling; if (box && (c.scrollLeft !== box.scrollLeft || c.scrollTop !== box.scrollTop)) { c.scrollLeft = box.scrollLeft; c.scrollTop = box.scrollTop; }
+  // and the row itself: the tabs sit under the preview, which grows or shrinks to the new screen's height while
+  // the fill glides (Max, Nov 30: Fullscreen to Player menu left the copy of the row standing over the preview)
+  if (box) { const b = box.getBoundingClientRect(), r = c.getBoundingClientRect(), k = b.width / (box.offsetWidth || 1) || 1;
+    if (Math.abs(b.left - r.left) > .25 || Math.abs(b.top - r.top) > .25) { c.style.left = (parseFloat(c.style.left) + (b.left - r.left) / k) + "px"; c.style.top = (parseFloat(c.style.top) + (b.top - r.top) / k) + "px"; } }
 }
 let lensOn = new Set(), lensRaf = 0;
 function lensClear(e) { e.style.backdropFilter = ""; e.style.webkitBackdropFilter = ""; e.style.removeProperty("--lens7"); }

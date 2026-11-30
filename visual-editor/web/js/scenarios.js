@@ -122,7 +122,9 @@ function fitScale(w, h) {
 const PAIR_MEMO = new Map();
 function measurePair(gen) {
   const devs = [...gen.querySelectorAll(".dev")], cap = c => c.textContent.replace(/\d/g, "0");
-  const key = [devs.map(d => d.style.width + "x" + d.style.height).join(), [...gen.querySelectorAll(":scope > .dl7 > span")].map(cap).join("|"),
+  // (a phone's classes too: a cropped phone, crop7, is shorter; a story after one with the same labels took
+  // its size and cut its phones, found by the animation check in CI, Nov 30)
+  const key = [devs.map(d => d.style.width + "x" + d.style.height + " " + d.className).join(), [...gen.querySelectorAll(":scope > .dl7 > span")].map(cap).join("|"),
     [...gen.querySelectorAll(":scope > .dl7 > .sf7")].map(cap).join("|"), gen.style.getPropertyValue("--dsc"), gen.querySelectorAll(".ask7").length, gen.parentElement.clientWidth].join("#");
   if (gen._measured && gen._measured.key === key) return gen._measured.m;
   const memo = PAIR_MEMO.get(key); if (memo) { gen._measured = { key, m: memo }; return memo; }

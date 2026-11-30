@@ -270,24 +270,37 @@ function quickSection(id) {
   pickLeaving = true; try { renderAll(); } finally { pickLeaving = false; } // the menu itself is drawn again once it is out of sight
 }
 const menuCovers = () => document.documentElement.classList.contains("menupage");
+const parts0 = () => [$("stage"), $("list")];
+// A switch still waiting for its screen (the 120 ms the old one takes to slide out): a newer one replaces it,
+// so only the last tab tapped is drawn (Max, Nov 30: quick taps between Fullscreen and Seekbar & gestures made
+// the tabs flip back and forth, every queued switch re-marking its own tab as it was drawn).
+let switching = null;
 function switchSection(id, after) {
-  if (id === section) { after && after(); return; }
+  const was = switching; switching = null;
+  if (was) clearTimeout(was.timer);
+  if (id === section && !was) { after && after(); return; } // (back to the screen still shown before a replaced switch: it is drawn again, as its preview was stopped)
   const from = SECTIONS.findIndex(s => s.id === section), to = SECTIONS.findIndex(s => s.id === id);
   // The tabs stay put. The preview and the settings slide out and in together, and the preview
   // frame grows or shrinks smoothly to the new screen's height.
   const content = $("content"); content.style.setProperty("--dir", (to > from ? -24 : 24) + "px");
-  const box = document.querySelector(".stagebox"), parts = [$("stage"), $("list")];
+  const box = document.querySelector(".stagebox"), parts = parts0();
   const shown = el => el && el.offsetParent !== null;
-  const h0 = shown(box) ? box.offsetHeight : 0;
-  parts.forEach(p => { p.classList.remove("swap-in"); p.classList.add("swap-out"); });
+  const h0 = was ? was.h0 : shown(box) ? box.offsetHeight : 0; // (a replaced switch: the frame has not changed yet)
+  if (!was) parts.forEach(p => { p.classList.remove("swap-in"); p.classList.add("swap-out"); });
   stopDemo(); stopScenario();
-  setTimeout(() => {
+  const me = switching = { h0, timer: 0 };
+  me.timer = setTimeout(() => {
+    if (switching !== me) return; switching = null;
     section = id; selected = null; peekKid = null; peekPar = null; trayOpen = false; lastTab[groupOf(id).id] = id;
     $("scroller").scrollTop = 0; renderAll();
     const h1 = shown(box) ? box.offsetHeight : 0;
     if (h0 && h1 && Math.abs(h1 - h0) > 2) {
       box.getAnimations().forEach(a => a.cancel());
-      box.animate([{ height: h0 + "px" }, { height: h1 + "px" }], { duration: 260, easing: "cubic-bezier(.2,0,0,1)" });
+      // the new preview is drawn at its full height at once: while the frame grows to it, what does not fit
+      // yet is cut at the frame (Max, Nov 30: Fullscreen to Player menu drew the preview's text through the
+      // tab row under it for about 80 ms)
+      const a = box.animate([{ height: h0 + "px" }, { height: h1 + "px" }], { duration: 260, easing: "cubic-bezier(.2,0,0,1)" });
+      box.classList.add("sizing"); a.onfinish = a.oncancel = () => { if (!box.getAnimations().some(x => x !== a && x.playState === "running" && x.effect && x.effect.getKeyframes().some(k => k.height))) box.classList.remove("sizing"); };
     }
     parts.forEach(p => { p.classList.remove("swap-out"); void p.offsetWidth; p.classList.add("swap-in"); });
     after && setTimeout(after, 120);

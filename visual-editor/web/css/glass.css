@@ -144,7 +144,7 @@ html.inapp .phone.theme-glass #picker { background-image: linear-gradient(var(--
 /* role: dlg */
 .theme-glass .dlg { background: var(--gx-dlg); border-radius: 30px; box-shadow: var(--g-dlg-edge); -webkit-backdrop-filter: var(--gx-dlg-fx); backdrop-filter: var(--gx-dlg-fx); }
 html .phone.theme-glass #picker { background: linear-gradient(var(--g-menu-veil), var(--g-menu-veil)) var(--gx-menu); border-radius: 30px; box-shadow: var(--g-dlg-edge); -webkit-backdrop-filter: var(--gx-dlg-fx); backdrop-filter: var(--gx-dlg-fx); }
-html.inapp .phone.theme-glass #picker { border-radius: 0; -webkit-backdrop-filter: none; backdrop-filter: none; }
+html.inapp .phone.theme-glass #picker { border-radius: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; } /* no rim line under the top bar (Max, Nov 30: it lingered over a top card opening, and the page needs no line there) */
 .theme-glass .dlg ul { background: var(--g-card); box-shadow: var(--g-card-edge); }
 .theme-glass .scrimfull { background: rgba(0,0,0,.28); }
 .theme-glass .dlgscrim { --scrim: rgba(0,0,0,.4); }
