@@ -689,8 +689,19 @@ function entriesFor(k) {
   const v = (p.entryVariants || []).find(x => evalRule(x.when, () => null));
   const ents = v ? v.entries : (p.entries || []);
   // choices that are all "N seconds" read "Ns"; the unit moves to the title (unitOf)
-  return (unitOf(k) ? ents.map(e => ({ ...e, label: e.label.replace(/\s*seconds?$/, "s") })) : ents).map(e => /^Device default\b/.test(e.label) ? { ...e, label: e.label.replace(/^Device default/, "Default") } : e);
+  return (unitOf(k) ? ents.map(e => ({ ...e, label: e.label.replace(/\s*seconds?$/, "s") })) : ents).flatMap(e => deviceEntry(k, e)).map(e => /^Device default\b/.test(e.label) ? { ...e, label: e.label.replace(/^Device default/, "Default") } : e);
 } // "Device default (160)" reads "Default (160)" (Max, Nov 30, Volume steps: Morphe adds the device's own number of levels)
+// Volume steps as Morphe's SwipeVolumeStepsPreference lists them: the device default names the phone's own
+// number of volume levels, "Device default (160)", and a step count finer than two levels is left out
+// (unless chosen). The app's own list already has the number; the preview adds it for the phone it shows
+// (Max's phone has 160 levels; Max, Nov 30: "it now only says Default, the 160 is missing").
+const DEVICE_VOLUME_LEVELS = 160;
+function deviceEntry(k, e) {
+  if (k !== "morphe_swipe_volume_steps") return [e];
+  if (e.value === "DEVICE_DEFAULT") return [/\(\d+\)/.test(e.label) ? e : { ...e, label: `${e.label} (${DEVICE_VOLUME_LEVELS})` }];
+  const n = +(/^STEPS_(\d+)$/.exec(e.value) || [])[1];
+  return n && Math.max(1, Math.floor(DEVICE_VOLUME_LEVELS / n)) < 2 && V(k) !== e.value ? [] : [e];
+}
 function versionDefault(k) { const d = PREF[k].versionDefault; return d ? (evalRule(d.when, () => null) ? d.then : d.else) : undefined; }
 function applyVersion() {
   for (const k in PREF) {

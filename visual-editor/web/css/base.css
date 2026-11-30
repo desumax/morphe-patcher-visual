@@ -125,6 +125,7 @@ html:not(.touchwait) .secpill:active { transform: scale(.96); }
 .pick .pi { width: 36px; height: 36px; border-radius: var(--r-m); background: var(--m-c-highest); display: grid; place-items: center; flex: none; }
 .pick .pi svg { width: 20px; height: 20px; fill: var(--m-primary); }
 .pick .pt { font-size: calc(16.8px * var(--tx, 1)); font-weight: 500; }
+.pick:not(.gcard) > span:not(.pi) { min-width: 0; } /* the words column is the card's room, not its longest word: a long title shrinks to fit (list.js fitWords) instead of running past the card */
 .pick .ps { font-size: calc(11.5px * var(--tx, 1)); color: var(--m-on-var); margin-top: 1px; }
 .scrimfull { position: absolute; inset: 0; background: rgba(0,0,0,.35); z-index: 35; opacity: 0; pointer-events: none; transition: opacity var(--dur) var(--ease); }
 .scrimfull.open { opacity: 1; pointer-events: auto; }

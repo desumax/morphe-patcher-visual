@@ -387,7 +387,7 @@ function speedAt(fr) {
 // many steps, a higher volume or brightness sensitivity needs more swiping per step, and "Swipe magnitude
 // threshold" is a dead stretch at the start of every swipe. Each returns [bar fill 0-1, shown value].
 const VOL_STEPS = { STEPS_5: 5, STEPS_10: 10, STEPS_15: 15, STEPS_20: 20, STEPS_30: 30, STEPS_50: 50 };
-const volSteps = () => VOL_STEPS[V("morphe_swipe_volume_steps")] || 15; // device default: 15 on most phones
+const volSteps = () => VOL_STEPS[V("morphe_swipe_volume_steps")] || DEVICE_VOLUME_LEVELS; // device default: the phone's own levels (scenarios.js)
 function volAt(fr) {
   const steps = volSteps(), dist = slid("morphe_swipe_volume_distance"), start = Math.round(steps * .2);
   const n = Math.min(steps, start + Math.floor(fr * (steps - start) * (10 / dist) + 1e-6)); return [n / steps, VE("morphe_volume_boost") ? Math.round(n / steps * 100) + "%" : String(n)]; // Morphe shows the step alone ("4"), or a percentage once Volume boost allows more than 100

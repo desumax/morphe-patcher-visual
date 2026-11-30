@@ -141,7 +141,7 @@ function paintPicker() {
   const pick = (x, i) => {
     const m = MEMBERS[x.id];
     const sub = `${m.live.length + m.misc.length} settings`;
-    return `<button class="pick" role="menuitem" data-sec="${x.id}" aria-current="${x.id === cur}" style="transition-delay:${Math.min(i, 12) * 12}ms"><span class="pi">${I(x.icon)}</span><span><div class="pt">${esc(x.title)}${devMark(x.id)}</div><div class="ps">${sub}</div></span></button>`;
+    return `<button class="pick" role="menuitem" data-sec="${x.id}" aria-current="${x.id === cur}" style="transition-delay:${Math.min(i, 12) * 12}ms"><span class="pi">${I(x.icon)}</span><span><div class="pt">${markLast(x.title, devMark(x.id))}</div><div class="ps">${sub}</div></span></button>`;
   };
   // a group card (design D, Max Nov 22): a rail on the left with the icon and the number of settings,
   // the group's name and one line per tab on the right
@@ -214,6 +214,11 @@ const DEV_DONE = new Set(["player", "seekbar", "fullscreen", "flyout", "endscree
 // settings Max approved without a preview: a tab id approves all of its settings that have none, a key one setting
 const NO_PREVIEW_OK = new Set(["fullscreen", "player", "morphe_custom_seekbar_thumb_file", "morphe_swipe_seek_sensitivity"]);
 const devMark = id => DEV_DONE.has(id) ? `<span class="devdone" title="Finished (development marker)">✓</span>` : "";
+// A title's mark stays on the line of its last word: "Seekbar&Gestures" put its ✓ alone on a second line in
+// the web menu (Max, Nov 30). The last word and the mark share one unbreakable span; fitWords counts the mark.
+// A title may also break after "&" when the card is too narrow for it as one word ("Seekbar&" over "Gestures").
+const ampBreak = h => h.replace(/&amp;(?!\s)/g, "&amp;<wbr>");
+const markLast = (t, mark) => { if (!mark) return ampBreak(esc(t)); const m = /^(.*[\s&])?([^\s&]+)$/s.exec(t); return m ? `${ampBreak(esc(m[1] || ""))}<span class="wmark">${esc(m[2])}${mark}</span>` : ampBreak(esc(t)) + mark; };
 const devMarkGroup = g => tabsOf(g).length && tabsOf(g).every(([id]) => DEV_DONE.has(id)) ? devMark(tabsOf(g)[0][0]) : "";
 // Click a title with the mouse to copy it in quotes ("Open advanced quality menu"), for writing feedback
 // faster. Only in the web preview (no MorpheApp bridge) and only for a mouse, so a phone never sees it.
@@ -465,10 +470,15 @@ function fitWords(root = document) {
     if (el.dataset.fw) { el.style.fontSize = ""; delete el.dataset.fw; }
     if (!el.offsetWidth) return;
     const cs = getComputedStyle(el), room = el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    const wm = el.querySelector(":scope > .wmark"), mk = wm && wm.querySelector(".devdone");
     const own = [...el.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join(" "); // its own words (a caption under it keeps its size)
-    const words = own.split(/\s+/).filter(Boolean); if (!words.length || room <= 0) return;
+    const words = own.split(/\s+|(?<=&)(?=\S)/).filter(Boolean), tail = wm ? (wm.firstChild?.textContent || "").trim() : ""; if ((!words.length && !tail) || room <= 0) return;
     fitCtx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
-    const longest = Math.max(...words.map(w => fitCtx.measureText(w).width)) * (1 + (parseFloat(cs.letterSpacing) || 0) / parseFloat(cs.fontSize));
+    // (the last word carries its mark, which keeps its own size: margin and circle)
+    const markW = mk ? mk.offsetWidth + (parseFloat(getComputedStyle(mk).marginLeft) || 0) : 0, ls = 1 + (parseFloat(cs.letterSpacing) || 0) / parseFloat(cs.fontSize);
+    const ws = words.map(w => fitCtx.measureText(w).width * ls), tw = tail ? fitCtx.measureText(tail).width * ls : 0;
+    if (tail && tw + markW > room) { const f = Math.max(.5, (room - markW) / tw); el.style.fontSize = (parseFloat(cs.fontSize) * Math.min(f, ...ws.map(w => w > room ? room / w : 1)) * .97).toFixed(2) + "px"; el.dataset.fw = "1"; return; }
+    const longest = Math.max(0, ...ws);
     if (longest > room) { el.style.fontSize = (parseFloat(cs.fontSize) * room / longest * .97).toFixed(2) + "px"; el.dataset.fw = "1"; }
   });
 }
@@ -1200,11 +1210,42 @@ const FIT_LINE = ":is(.kids, .shared) > .kin.duo2 .ttl, .lchn";
 // An area box whose titles mostly don't fit two to a line (Comments: "Community Guidelines") lists them one
 // to a line instead (.one), measured again at every width, so a wide screen gets its two columns back.
 const overflows = e => e.scrollWidth > e.clientWidth + 1;
+// Two columns of toggles share the width by what their names need, not half and half: short single words
+// on the left ("Hype", "Shorts") let their toggles move in, so a long name on the right ("Community") keeps
+// its letters (Max, Nov 30, Comments carousel filter). Equal halves stay whenever both columns fit in them.
+const PACK_COLS = ".ctl.lch2:not(.one), :is(.kids, .shared) > .kin.duo2:not(.one)";
+function packCols(root) {
+  root.querySelectorAll(PACK_COLS).forEach(g => {
+    g.style.gridTemplateColumns = ""; g.style.columnGap = "";
+    if (!g.offsetWidth) return;
+    const cells = [...g.children].filter(c => c.offsetWidth && c.querySelector(".lchn, .ttl"));
+    if (cells.length < 2) return;
+    const cs = getComputedStyle(g), gap = parseFloat(cs.columnGap) || 0;
+    const total = g.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - gap, mid = parseFloat(cs.paddingLeft) + total / 2;
+    if (cells.some(c => c.offsetWidth > total / 2 + gap + 2)) return; // a cell across both columns: leave the grid as it is
+    const need = [0, 0];
+    cells.forEach(c => {
+      const n = c.querySelector(".lchn, .ttl"), r = document.createRange(); r.selectNodeContents(n);
+      const k = c.getBoundingClientRect().width / c.offsetWidth || 1; // (a card may be scaled mid-motion)
+      need[c.offsetLeft + c.offsetWidth / 2 < mid ? 0 : 1] = Math.max(need[c.offsetLeft + c.offsetWidth / 2 < mid ? 0 : 1], c.offsetWidth - n.clientWidth + Math.ceil(r.getBoundingClientRect().width / k) + 1);
+    });
+    const [a, b] = need, half = total / 2;
+    if (a <= half && b <= half) return;
+    let c1, c2;
+    if (a + b <= total) { const slack = (total - a - b) / 2; c1 = a + slack; c2 = b + slack; } // both fit: the room left over shared evenly
+    else if (a + b <= total + gap * .6) { c1 = a; c2 = b; g.style.columnGap = (gap - (a + b - total)).toFixed(1) + "px"; } // a few px short: the gap between the columns gives them
+    else if (a < half) { c1 = a; c2 = total - a; } // the left words are short: the right column takes the rest
+    else if (b < half) { c1 = total - b; c2 = b; }
+    else return;
+    g.style.gridTemplateColumns = `minmax(0, ${c1.toFixed(1)}fr) minmax(0, ${c2.toFixed(1)}fr)`;
+  });
+}
 function fitLines(root) {
+  root.querySelectorAll(".shared[data-area] > .kin.duo2").forEach(b => { b.classList.remove("one"); b.style.gridTemplateColumns = ""; });
+  packCols(root);
   root.querySelectorAll(".shared[data-area] > .kin.duo2").forEach(b => {
-    b.classList.remove("one");
     const t = [...b.querySelectorAll(":scope > .row .ttl")];
-    if (t.filter(overflows).length * 3 > t.length) b.classList.add("one");
+    if (t.filter(overflows).length * 3 > t.length) { b.classList.add("one"); b.style.gridTemplateColumns = ""; }
   });
   root.querySelectorAll(FIT_LINE).forEach(e => e.classList.toggle("ovf", overflows(e)));
   resumeSlide();
@@ -1691,6 +1732,7 @@ function pillsMeasure(box, pills) {
   return { W, fontSize: cs.fontSize, font: `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`, gap: parseFloat(getComputedStyle(box).columnGap) || 6 };
 }
 function fitPills(box, pills, textOf, chrome, tight = false, pre) {
+  box.style.removeProperty("--lcenter");
   if (!pre) { box.classList.remove("tight"); box.style.removeProperty("--tight-fs"); pre = pillsMeasure(box, pills); }
   if (!pre) return;
   const { W, gap } = pre, cs = { fontSize: pre.fontSize };
@@ -1736,6 +1778,9 @@ function fitPills(box, pills, textOf, chrome, tight = false, pre) {
   const fill = cols > 1 && (even <= need * 1.25 || colCap === cols); // a column gained by wrapping: the pills share the line
   box.style.gridTemplateColumns = fill ? `repeat(${cols}, minmax(0, 1fr))` : `repeat(${cols}, ${Math.min(need, W)}px)`;
   box.style.justifyContent = fill ? "" : "center"; // pills that don't fill the line sit in its middle
+  // A list's add field stays where it starts, at the box's left, however the entries above it are laid out
+  // (Max, Nov 30, Custom filter: the field jumped to the middle when a third entry made one centred column).
+  if (box.classList.contains("lst")) box.style.setProperty("--lcenter", fill ? "0px" : Math.max(0, (W - cols * Math.min(need, W) - gap * (cols - 1)) / 2).toFixed(1) + "px");
 }
 function fitOpts(root = $("list")) {
   const all = q => (Array.isArray(root) ? root : [root]).flatMap(r => [...r.querySelectorAll(q)]); // one box, or the cards just drawn
@@ -1995,7 +2040,7 @@ function glideRun(box, f, t, o) {
     const ctr = fr => { let m = 0, sx = 0, sy = 0; fr.forEach(q => { const a = Math.max(0, q.w) * Math.max(0, q.h) * (q.o ?? 1); m += a; sx += a * (q.x + q.w / 2); sy += a * (q.y + q.h / 2); }); return m > 1 ? [sx / m, sy / m] : null; };
     let c = [f.x + f.w / 2, f.y + f.h / 2]; const cs = frames.map(fr => (c = ctr(fr) || c));
     const sp = cs.map((q, j) => j ? Math.hypot(q[0] - cs[j - 1][0], q[1] - cs[j - 1][1]) : 0), top = Math.max(1, ...sp);
-    const LS7 = lensFor(box); // tabs and option pills: the Pill lens version (LENS_PILLS)
+    const LS7 = lensFor(box); // tabs and option pills: the deeper lens (LENS_PILL)
     const copy = lensCopy = lensCopyOf(box), inst = lensInstance(copy, lensMap(t.w, t.h, Math.min(o.radius ?? 999, t.w / 2, t.h / 2), LS7));
     let lx = null, ly = null;
     box.classList.add("lensing");
@@ -2009,14 +2054,13 @@ function glideRun(box, f, t, o) {
       // frozen with the row's own words hidden, so every tab label was missing until the glide ended)
       const jf = Math.max(0, Math.min(last, ct / STEP)) || 0, j = Math.floor(jf), u = jf - j, q0 = cs[j], q1 = cs[Math.min(last, j + 1)];
       const x = q0[0] + (q1[0] - q0[0]) * u, y = q0[1] + (q1[1] - q0[1]) * u, v = sp[Math.min(last, j + 1)] / top;
-      k += ((LS7.hold ? (v > .04 ? 1 : 0) : Math.min(1, v * 1.6)) - k) * .35; // eased toward the speed: rises with the motion, falls as it settles
+      k += (Math.min(1, v * 1.6) - k) * .35; // eased toward the speed: rises with the motion, falls as it settles
       if (k > .3) peaked = true;
       // the bend has faded out while the colour still moves: the control's own words come back now, not on the
       // last frame (filtered words are drawn a shade differently, and swapping them as the colour landed showed
       // as a jump in the resting toggle)
       if (peaked && k < .05) { lensEnd(); return; }
-      if (lx === null || !LS7.lag) { lx = x; ly = y; } else { lx += (x - lx) * (1 - LS7.lag); ly += (y - ly) * (1 - LS7.lag); }
-      if (LS7.mag) copy.style.setProperty("--lmag", (1 + (LS7.mag - 1) * k).toFixed(3));
+      lx = x; ly = y;
       inst.place(lx - t.w / 2, ly - t.h / 2); inst.set(k); lensTint(copy); lensOver(items, Math.min(x, lx) - t.w / 2, Math.min(y, ly) - t.h / 2, t.w + Math.abs(x - lx), t.h + Math.abs(y - ly)); raf = requestAnimationFrame(step);
     };
     step();

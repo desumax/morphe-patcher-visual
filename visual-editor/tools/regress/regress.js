@@ -768,7 +768,8 @@ const CHECKS = [
     async run() {
       const { p, ctx } = await open("index.html", { viewport: { width: 290, height: 740 }, touch: true });
       const k = "morphe_hide_comments_carousel_filter_strings";
-      await p.evaluate(async k => { setPicker(false); setPref("morphe_hide_comments_carousel", true); commit(); quickSection(sectionOf(k)); renderList(); await new Promise(r => setTimeout(r, 900)); document.querySelector(`#list [data-lst="${k}"]`).scrollIntoView({ block: "center" }); await new Promise(r => setTimeout(r, 300)); }, k);
+      // (packCols, Nov 30, now gives Community its room: columns kept equal here so the name is still too long)
+      await p.evaluate(async k => { packCols = () => {}; setPicker(false); setPref("morphe_hide_comments_carousel", true); commit(); quickSection(sectionOf(k)); renderList(); await new Promise(r => setTimeout(r, 900)); document.querySelector(`#list [data-lst="${k}"]`).scrollIntoView({ block: "center" }); await new Promise(r => setTimeout(r, 300)); }, k);
       const name = `#list [data-lst="${k}"] .lchc:has([data-lch="Community"]) .lchn`;
       const st = await p.evaluate(sel => { const e = document.querySelector(sel); return e && { ovf: e.classList.contains("ovf"), over: e.scrollWidth - e.clientWidth }; }, name);
       ok(st && st.over > 1 && st.ovf, `Community at 290 px: ${JSON.stringify(st)}`);
@@ -1132,6 +1133,55 @@ const CHECKS = [
         if (r.inapp) ok(r.pill[2] && /rgba\(0, 0, 0, 0\)|transparent/.test(r.pill[0]) && r.pill[1] === "none", `${page}: the screen icon still sits in a pill (${r.pill})`);
         await ctx.close();
       }
+    },
+  },
+  {
+    name: "lists-and-menu-nov30-1259",
+    report: "Nov 30 (12:59): Volume steps read only 'Default' (Morphe shows the phone's levels, 'Default (160)'); Seekbar&Gestures broken in the web menu with grouping off (its mark on a line of its own, the card overrun); glass tabs and option pills use version 1 Deeper; Custom filter's add field jumped sideways when an entry was added; Comments carousel filter's Reset not centred under its toggle; Community cut in the two-column toggles although the left column had room",
+    async run() {
+      // Volume steps, both views, with Morphe's own catalogue label
+      for (const page of ["app/index.html", "index.html"]) {
+        const { p, ctx } = await open(page);
+        const r = await p.evaluate(async () => {
+          const W = ms => new Promise(r => setTimeout(r, ms)), out = {}; setPicker(false); await W(300);
+          setPref("morphe_swipe_left_zone", "VOLUME"); renderList(); goToSetting("morphe_swipe_volume_steps"); await W(1500);
+          out.vol = [...document.querySelectorAll('#list [data-row="morphe_swipe_volume_steps"] .opt')].filter(e => e.offsetWidth).map(e => e.textContent.trim());
+          out.lens = [lensFor(document.querySelector("#tabs") || document.createElement("div")), !!document.getElementById("pillLens")];
+          // Comments carousel filter: Reset centred under the toggle
+          setPref("morphe_hide_comments_carousel", true); renderList(); goToSetting("morphe_hide_comments_carousel"); await W(1500);
+          const sr = [...document.querySelectorAll(".sreset")].find(t => t.offsetWidth);
+          if (sr) { const a = sr.querySelector(".resetbtn").getBoundingClientRect(), g = sr.parentElement.querySelector(".lt7, .sw").getBoundingClientRect(); out.rc = Math.abs((a.left + a.right) / 2 - (g.left + g.right) / 2); }
+          // Custom filter: the add field keeps its place across, only moves down
+          setPref("morphe_custom_filter", true); listSet("morphe_custom_filter_strings", ["video_action_bar", "shorts_shelf"]); renderList(); goToSetting("morphe_custom_filter_strings"); await W(1500);
+          const f0 = document.querySelector('[data-lst="morphe_custom_filter_strings"] .ladd').getBoundingClientRect();
+          listAdd("morphe_custom_filter_strings", "comments_entry_point"); await W(1200);
+          const f1 = document.querySelector('[data-lst="morphe_custom_filter_strings"] .ladd').getBoundingClientRect();
+          out.field = [Math.round(f0.left), Math.round(f1.left), f1.top >= f0.top];
+          // the menu with screens not grouped: no card overrun, a title's last word keeps its mark
+          grouped = false; renderBar(); setPicker(true); await W(1000);
+          out.over = [...document.querySelectorAll("#pickGrid .pick:not(.gcard)")].filter(c => c.offsetWidth && c.scrollWidth > c.clientWidth + 1).map(c => c.textContent.slice(0, 20));
+          out.split = [...document.querySelectorAll("#pickGrid .pick .pt .wmark")].filter(w => w.getClientRects().length > 1).map(w => w.textContent);
+          out.marks = document.querySelectorAll("#pickGrid .pick .pt .wmark").length;
+          return out;
+        });
+        ok(r.vol[0] === "Default (160)", `${page}: Volume steps first option reads ${JSON.stringify(r.vol[0])}, not "Default (160)"`);
+        ok(r.lens[0] && r.lens[0].band === 12 && r.lens[0].amount === 6 && !r.lens[1], `${page}: tabs don't use the Deeper lens only (${JSON.stringify(r.lens)})`);
+        ok(r.rc !== undefined && r.rc < 1.5, `${page}: Reset is ${r.rc}px off its toggle's centre`);
+        ok(Math.abs(r.field[0] - r.field[1]) < 1.5 && r.field[2], `${page}: Custom filter's add field moved sideways ${JSON.stringify(r.field)}`);
+        ok(!r.over.length, `${page}: menu cards overrun: ${r.over}`);
+        ok(!r.split.length, `${page}: a mark broke from its word: ${r.split}`);
+        await ctx.close();
+      }
+      // two-column toggles: a short left column gives the right one room (narrow phone)
+      const { p, ctx } = await open("app/index.html", { viewport: { width: 360, height: 900 } });
+      const r = await p.evaluate(async () => {
+        const W = ms => new Promise(r => setTimeout(r, ms)); setPicker(false); await W(300);
+        setPref("morphe_hide_comments_carousel", true); renderList(); goToSetting("morphe_hide_comments_carousel"); await W(1800);
+        const g = document.querySelector(".ctl.lch2"); g.scrollIntoView({ block: "center" }); await W(300);
+        return [...g.querySelectorAll(".lchn")].filter(n => n.scrollWidth > n.clientWidth + 1).map(n => n.textContent);
+      });
+      ok(!r.length, `360 px: Comments carousel filter names cut: ${r}`);
+      await ctx.close();
     },
   },
   {
@@ -3616,6 +3666,7 @@ const CHECKS = [
       const { p, ctx } = await open();
       const r = await p.evaluate(async () => {
         const wait = ms => new Promise(r => setTimeout(r, ms)), k = "morphe_hide_course_progress_section";
+        packCols = () => {}; // (equal columns, so Course progress is still too long: packCols, Nov 30, gives it room)
         setPicker(false); quickSection(sectionOf(k)); await wait(700);
         const row = document.querySelector(`#list .kin.duo2 > [data-row="${k}"]`); if (!row) return "no pair cell";
         row.scrollIntoView({ block: "center" }); await wait(300);

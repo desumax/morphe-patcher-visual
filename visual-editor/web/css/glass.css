@@ -196,7 +196,6 @@ html:not(.touchwait) .theme-glass .group > .row:active, html:not(.touchwait) .th
 .lensing > .lensin, .lensing > .lensin * { -webkit-text-fill-color: transparent !important; } /* hidden, while its colour still eases for the copy to follow */
 .lensing > .lensin svg, .lensing > .lensin img { opacity: 0 !important; }
 .lenscopy > :not(.lensin) { visibility: hidden !important; }
-.lenscopy > .lensin { scale: var(--lmag, 1); } /* Pill lens 2, Magnifier (layout.js LENS_PILLS): the words under the glass grow with its speed */
 /* a wheel: its own numbers hide while its copy (.wmag, the whole drum, painted by wheelPaint) bends */
 .wmag { display: none; }
 .theme-glass .wheel.wbend > .wmag { display: block; font-weight: inherit; position: absolute; inset: 0; pointer-events: none; z-index: 2; }

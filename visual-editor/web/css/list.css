@@ -132,7 +132,7 @@ input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer
 .lchip .lx { width: 22px; height: 22px; border: 0; border-radius: 50%; background: transparent; display: grid; place-items: center; cursor: pointer; padding: 0; }
 .lchip .lx svg { width: 14px; height: 14px; fill: var(--m-on-var); }
 .lchip .lx:hover { background: rgba(255,255,255,.08); }
-.ladd { grid-column: 1 / -1; justify-self: start; display: inline-flex; align-items: center; height: 30px; border-radius: 15px; border: 1px dashed var(--m-outline); padding: 0 2px 0 11px; }
+.ladd { grid-column: 1 / -1; justify-self: start; margin-left: calc(-1 * var(--lcenter, 0px)); display: inline-flex; align-items: center; height: 30px; border-radius: 15px; border: 1px dashed var(--m-outline); padding: 0 2px 0 11px; }
 .ctl .ladd input.lin { width: 92px; border: 0; background: transparent; padding: 0; height: 28px; font-size: calc(13px * var(--tx, 1)); color: var(--m-on); outline: none; }
 .ladd .lplus { width: 26px; height: 26px; border: 0; border-radius: 50%; background: var(--m-secondary-c); display: grid; place-items: center; cursor: pointer; padding: 0; }
 .ladd .lplus svg { width: 16px; height: 16px; fill: #D8E3F8; }
@@ -151,7 +151,7 @@ input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer
 .sreset .resetbtn.lreset { margin: 0; }
 .unit:has(> .kids.open > .kin > .row.lsole:not(.dis):not(.hide)) > .row > .side > .sreset { grid-template-rows: 1fr; margin-top: 0; opacity: 1; }
 .lsole .ttl:empty { display: none; }
-.row > .side:has(> .sreset) { margin: -6px 0; } /* the pair may use the row's padding: a short card keeps its height and its toggle rises like the others */
+.row > .side:has(> .sreset) { margin: -6px -6px -6px 0; align-items: center; } .row .side:has(> .sreset) > :is(.lt7, .sw) { margin-right: 0; } .sreset > div { justify-content: center; } /* Reset centred under its toggle (Max, Nov 30: Comments carousel filter); the toggle's overhang moves to the pair */ /* the pair may use the row's padding: a short card keeps its height and its toggle rises like the others */
 .lerr { grid-column: 1 / -1; flex-basis: 100%; font-size: calc(11.5px * var(--tx, 1)); color: var(--m-error); }
 /* the list editor's field (Max, Nov 30: Custom filter was not animated): it widens and lights up while typed in, its
    + comes up once there is something to add, a message slides in under it (list.js listFlip/listNope move the chips) */
