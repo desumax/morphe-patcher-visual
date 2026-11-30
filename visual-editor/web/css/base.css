@@ -164,7 +164,7 @@ html #pickGrid .pg.pgroups.pvis:not(.nx) .gcard .pi svg { width: 23px; height: 2
 .gcard .gc-body { min-width: 0; padding: 11px 10px 8px 11px; display: flex; flex-direction: column; }
 .gcard .gc-t { font-size: calc(18px * var(--tx, 1)); font-weight: 700; line-height: 1.25; margin-bottom: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .gcard .gc-tabs { display: flex; flex-direction: column; }
-.gcard .gc-tabs span { font-size: calc(12.5px * var(--tx, 1)); line-height: 16.5px; color: var(--m-on-var, #aaa); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gcard .gc-tabs span { font-size: calc(12.5px * var(--tx, 1) * var(--gts, 1)); line-height: calc(16.5px * var(--gts, 1)); color: var(--m-on-var, #aaa); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* grouped: the six cards fill the menu without scrolling (list.js fitMenu sets --gch, the row height, and --gz,
    the zoom of each card's contents, from the space the menu has; --gcl spreads the lines in a tall card).
    On the web the menu then reaches down to the bottom of the screen, as the app's menu page does. */

@@ -1081,6 +1081,60 @@ const CHECKS = [
     },
   },
   {
+    name: "menu-fits-and-orders-nov30-1216",
+    report: "Nov 30 (12:16): 'Seekbar & Gestures' cut in the grouped menu (now Seekbar&Gestures, tab lines the largest size that fits); the menu must fit one page with no scrolling on common phone sizes; Settings design toggle not the size of UI design; Group screens into tabs toggle 1.5x longer; ungrouped menu not in Morphe's order (Miscellaneous first); Miscellaneous split over two lines in App view; the top bar's screen icon sat in a round pill that looked pressable",
+    async run() {
+      // common phone screens (CSS px): small, 6.1-6.7 inch, large
+      for (const [w, h] of [[360, 640], [360, 740], [393, 852], [412, 896], [412, 915], [430, 932], [480, 1040]]) {
+        const { p, ctx } = await open("app/index.html", { viewport: { width: w, height: h } });
+        await p.evaluate(() => { grouped = true; renderBar(); }); await sleep(500);
+        const r = await p.evaluate(() => {
+          const pk = $("picker"), pr = pk.getBoundingClientRect();
+          const els = [...document.querySelectorAll("#pickGrid .gc-t, #pickGrid .gc-tabs span, #pickGrid .themerow .tt, #pickGrid .seg3 button")].filter(e => e.offsetWidth);
+          return { over: pk.scrollHeight - pk.clientHeight, cut: els.filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.textContent.trim()),
+            below: els.filter(e => e.getBoundingClientRect().bottom > pr.bottom + 1).map(e => e.textContent.trim()),
+            seek: [...document.querySelectorAll("#pickGrid .gc-tabs span")].some(e => e.textContent.trim() === "Seekbar&Gestures") };
+        });
+        ok(r.over <= 1, `${w}x${h}: the menu scrolls by ${r.over}px`);
+        ok(!r.cut.length && !r.below.length, `${w}x${h}: cut or below the screen: ${r.cut.concat(r.below)}`);
+        ok(r.seek, `${w}x${h}: no Seekbar&Gestures tab line`);
+        await ctx.close();
+      }
+      for (const page of ["app/index.html", "index.html"]) {
+        const { p, ctx } = await open(page);
+        const r = await p.evaluate(async () => {
+          const W = ms => new Promise(r => setTimeout(r, ms)), out = {};
+          setPicker(true); await W(700);
+          const seg = [...document.querySelectorAll("#pickGrid .themerow.uirow .seg3")].map(e => [e.offsetWidth, e.offsetHeight]);
+          out.seg = seg; out.segSame = seg.length === 2 && Math.abs(seg[0][0] - seg[1][0]) <= 1 && Math.abs(seg[0][1] - seg[1][1]) <= 1;
+          const lt = document.querySelector("#pickGrid [data-group-toggle] .lt7"); out.lt7 = lt ? lt.offsetWidth : 0;
+          const tog = document.querySelector("#pickGrid [data-group-toggle]");
+          if (tog.getAttribute("aria-checked") === "true") tog.click(); await W(700);
+          out.order = [...document.querySelectorAll("#pickGrid .pg.pvis > .pick")].map(b => b.dataset.sec);
+          // no word broken over two lines (two words on two lines are fine)
+          out.split = [];
+          document.querySelectorAll("#pickGrid .pick .pt, #pickGrid .themerow .tt").forEach(t => {
+            const tn = [...t.childNodes].find(n => n.nodeType === 3); if (!tn) return;
+            const re = /\S+/g; let m; while ((m = re.exec(tn.data))) { const rg = document.createRange(); rg.setStart(tn, m.index); rg.setEnd(tn, m.index + m[0].length); const tops = new Set([...rg.getClientRects()].map(q => Math.round(q.top))); if (tops.size > 1) out.split.push(m[0]); }
+          });
+          setPicker(false); await W(900);
+          const sp = $("secPill"), cs = getComputedStyle(sp);
+          out.pill = [cs.backgroundColor, cs.boxShadow, sp.offsetWidth > 0];
+          out.inapp = document.documentElement.classList.contains("inapp");
+          return out;
+        });
+        ok(r.segSame, `${page}: UI design and Settings design toggles differ in size ${JSON.stringify(r.seg)}`);
+        ok(r.lt7 >= 100, `${page}: Group screens into tabs toggle ${r.lt7}px, not about 1.5x its old 72px`);
+        const want = ["ads", "dearrow", "feed", "channel", "explore", "look", "nav", "snackbar", "misc", "endscreen", "behaviour", "watch", "ambient", "captions", "comments", "flyout", "miniplayer", "danmaku", "player", "description", "seekbar", "shorts", "sponsorblock", "fullscreen", "playback"];
+        const got = r.order.filter(x => want.includes(x)), exp = want.filter(x => r.order.includes(x));
+        ok(got.length > 15 && JSON.stringify(got) === JSON.stringify(exp), `${page}: ungrouped menu not in Morphe's order: ${r.order}`);
+        ok(!r.split.length, `${page}: words split over two lines: ${r.split}`);
+        if (r.inapp) ok(r.pill[2] && /rgba\(0, 0, 0, 0\)|transparent/.test(r.pill[0]) && r.pill[1] === "none", `${page}: the screen icon still sits in a pill (${r.pill})`);
+        await ctx.close();
+      }
+    },
+  },
+  {
     name: "list-cards-nov30-1112",
     report: "Nov 30 (11:12): Comments carousel filter kept a description line about typing that no longer applies; Downloads sat apart from the Library / You bottom menu filter's toggles; Volume steps read 'Device default (160)' with narrow number pills",
     async run() {

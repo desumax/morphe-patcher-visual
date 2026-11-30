@@ -314,14 +314,18 @@ function markTab(id) {
 // hold a card to drag it somewhere else. The custom order is saved; Reset order restores Morphe's.
 let customOrder = null, morpheOrder = [];
 function computeMorpheOrder() {
-  const titleOf = scr => (CAT.screens && CAT.screens[scr]) || scr || "~";
+  const titleOf = scr => scr || "~"; // the screen's id: its place in Morphe's list
   const rank = id => {
     const m = MEMBERS[id]; const keys = m ? [...m.live, ...m.misc] : [];
     if (!keys.length) return "~~";
     const count = {}; keys.forEach(k => { const p = PREF[k]; const t = titleOf(p.screen) + "|" + (p.subScreenTitle || ""); count[t] = (count[t] || 0) + 1; });
     return Object.entries(count).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0][0];
   };
-  morpheOrder = [...SECTIONS].map(s => [s.id, s.id === "misc" ? "~~~" : rank(s.id)]).sort((a, b) => a[1].localeCompare(b[1])).map(x => x[0]);
+  // Morphe lists its screens by key (morphe_settings_screen_01_ads … 12_video, the same order as their ids), their
+  // sub-screens by title; Miscellaneous is placed like Morphe's own Miscellaneous screen (Max, Nov 30: it came
+  // first, as localeCompare sorted its "~~~" before every letter). Plain code-point order, so "~" is last.
+  const cmp = (a, b) => a < b ? -1 : a > b ? 1 : 0;
+  morpheOrder = [...SECTIONS].map(s => [s.id, rank(s.id)]).sort((a, b) => cmp(a[1], b[1])).map(x => x[0]);
 }
 function applyOrder() {
   if (!morpheOrder.length) computeMorpheOrder();
@@ -395,10 +399,10 @@ function setPicker(open, src) {
 // a 6.8" phone it was a little longer than the screen; the web view's menu the same). The group cards take the height the rows under
 // them leave, split evenly, and their contents are zoomed to it: smaller on a shorter screen (or larger
 // text), a little larger on a taller one, never below MENU_ZOOM[0] (then the menu scrolls) or above [1].
-const MENU_ZOOM = [.7, 1.2];
+const MENU_ZOOM = [.7, 1.2], GTS_MAX = 1.5, GTS_MIN = .7; // (the tab lines at most half as large again; smaller only while the longest line would be cut)
 function fitMenu() {
   const grid = $("pickGrid"), pk = $("picker"), pg = grid.querySelector(".pg.pgroups");
-  if (!pg || !pk.clientHeight) { if (!pg) grid.classList.remove("gfit"); return; }
+  if (!pg || !pk.clientHeight) { if (!pg) { grid.classList.remove("gfit"); if (pk.clientHeight) fitWords(grid); } return; }
   grid.classList.remove("gfit");
   const cards = [...pg.children]; if (!cards.length) return;
   // columns as laid out (two; three on a phone turned sideways, app.css)
@@ -420,7 +424,13 @@ function fitMenu() {
   let wide = MENU_ZOOM[1];
   const was = parseFloat(grid.style.getPropertyValue("--gz")) || 0;
   grid.style.removeProperty("--gz");
-  cards.forEach(c => { const k = c.getBoundingClientRect().width / c.offsetWidth || 1; c.querySelectorAll(".gc-t, .gc-tabs span").forEach(el => { const r = document.createRange(); r.selectNodeContents(el); const w = r.getBoundingClientRect().width / k; if (w > 0) wide = Math.min(wide, c.offsetWidth / (w + c.offsetWidth - el.clientWidth)); }); });
+  grid.style.setProperty("--gts", "1"); // (the tab lines at their base size while measured)
+  // the widest tab line of every card at the base size, and the room its line has (card px, before any zoom)
+  // (zoomed, a card is narrower in its own px, W / z, while the rail and paddings beside the line keep their size)
+  const subs = [];
+  cards.forEach(c => { const k = c.getBoundingClientRect().width / c.offsetWidth || 1; c.querySelectorAll(".gc-tabs span").forEach(el => { const r = document.createRange(); r.selectNodeContents(el); const w = r.getBoundingClientRect().width / k; if (w > 0 && el.clientWidth > 0) subs.push([c.offsetWidth, c.offsetWidth - el.clientWidth, w]); }); });
+  const subFit = zz => Math.min(Infinity, ...subs.map(([W, side, w]) => (W / zz - side) / w));
+  cards.forEach(c => { const k = c.getBoundingClientRect().width / c.offsetWidth || 1; c.querySelectorAll(".gc-t").forEach(el => { const r = document.createRange(); r.selectNodeContents(el); const w = r.getBoundingClientRect().width / k; if (w > 0) wide = Math.min(wide, c.offsetWidth / (w + c.offsetWidth - el.clientWidth)); }); });
   // sideways the screen is too short for the whole menu: the cards keep their size (and the menu scrolls)
   // instead of shrinking to small print
   const sideways = pk.clientWidth > pk.clientHeight * 1.5;
@@ -433,9 +443,34 @@ function fitMenu() {
   const rowH = Math.max(nat * MENU_ZOOM[0], fit);
   // height the zoom leaves over goes between the lines (up to 4.5 px each), the rest stays below them
   const spare = Math.max(0, rowH / z - nat), most = Math.max(...cards.map(c => c.querySelectorAll(".gc-tabs span").length), 1);
-  grid.style.setProperty("--gcl", (16.5 + Math.min(4.5, spare / (most + 1))).toFixed(2) + "px");
+  // The tab lines grow, the same for every card, to the largest size at which the longest of them (Seekbar&Gestures)
+  // still fits its line at this zoom and the lines still fit the card's height (Max, Nov 30: "increase the sub-menu
+  // size for all to a default max that doesn't cause cut-off text"), smaller than the base size when even that one would be cut on
+  // a narrow phone; the height left after that goes between them.
+  const L = most * 16.5, gts = Math.max(GTS_MIN, Math.min(GTS_MAX, subs.length ? subFit(z) * .97 : 1, 1 + spare / L));
+  grid.style.setProperty("--gts", gts.toFixed(3));
+  grid.style.setProperty("--gcl", (16.5 * gts + Math.min(4.5, Math.max(0, spare - (gts - 1) * L) / (most + 1))).toFixed(2) + "px");
   grid.style.setProperty("--gch", Math.floor(rowH) + "px"); grid.style.setProperty("--gz", z.toFixed(4));
   grid.classList.add("gfit");
+  fitWords(grid);
+}
+// A word too long for its line is never split: the text gets smaller, to the largest size at which its longest word
+// fits (Max, Nov 30: "Miscellaneous" broke before its last "s" on a menu card). Two words on two lines are fine.
+// Every wrapping title of the redesign goes through it (FIT_WORDS).
+const FIT_WORDS = "#pickGrid .pick:not(.gcard) .pt, #pickGrid .themerow .tt"; // (group card titles are fitted by fitMenu's zoom)
+let fitCtx = null;
+function fitWords(root = document) {
+  fitCtx = fitCtx || document.createElement("canvas").getContext("2d");
+  root.querySelectorAll(FIT_WORDS).forEach(el => {
+    if (el.dataset.fw) { el.style.fontSize = ""; delete el.dataset.fw; }
+    if (!el.offsetWidth) return;
+    const cs = getComputedStyle(el), room = el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    const own = [...el.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join(" "); // its own words (a caption under it keeps its size)
+    const words = own.split(/\s+/).filter(Boolean); if (!words.length || room <= 0) return;
+    fitCtx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+    const longest = Math.max(...words.map(w => fitCtx.measureText(w).width)) * (1 + (parseFloat(cs.letterSpacing) || 0) / parseFloat(cs.fontSize));
+    if (longest > room) { el.style.fontSize = (parseFloat(cs.fontSize) * room / longest * .97).toFixed(2) + "px"; el.dataset.fw = "1"; }
+  });
 }
 // (paintPicker fits, and once more on the next frame: the cards' words can still change width after the first layout)
 let fitRaf = 0;
@@ -2600,6 +2635,9 @@ const seg3 = (label, attr, opts, cur, off = []) => `<div class="seg3" role="radi
 let seg3From = {};
 function seg3Snap(root = $("pickGrid")) { root.querySelectorAll(".seg3.th").forEach(seg => { const th = seg.querySelector(".seg3-th"), now = glideNow(seg); seg3From[seg.dataset.seg] = now ? [now.x, now.w] : [th.offsetLeft, th.offsetWidth]; glideStop(seg); }); }
 function placeSeg3(root = $("pickGrid")) {
+  // UI design and Settings design: one length for both three-way toggles, the longer one's (Max, Nov 30)
+  const twins = [...root.querySelectorAll(".themerow.uirow .seg3")];
+  if (twins.length > 1 && twins[0].offsetWidth) { twins.forEach(t => { t.style.width = ""; }); const w = Math.max(...twins.map(t => t.getBoundingClientRect().width / ((t.getBoundingClientRect().width / t.offsetWidth) || 1))); twins.forEach(t => { t.style.width = Math.ceil(w) + "px"; }); }
   root.querySelectorAll(".seg3").forEach(seg => {
     const th = seg.querySelector(".seg3-th"), on = seg.querySelector('[aria-checked="true"]');
     if (!th || !on || !on.offsetWidth) return; // hidden: the picked button keeps its own fill (CSS)

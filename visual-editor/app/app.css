@@ -11,6 +11,7 @@ html.inapp .devdone { display: none !important; } /* development markers stay in
    (a screen is left with Back). */
 html.inapp .secpill { pointer-events: none; width: 40px; max-width: none; padding: 0; justify-content: center; } /* the icon alone: a round button like the back arrow, icon in its middle (it sat 2px off with the arrow's padding gone) */
 html.inapp .secpill .chev, html.inapp .secpill .lbl { display: none !important; }
+html.inapp .secpill, html.inapp .secpill:hover, html.inapp .secpill:active { background: transparent !important; box-shadow: none !important; transform: none !important; } /* the screen's icon only says where you are: no round pill, so it does not look pressable (Max, Nov 30) */
 html.inapp .menutitle { display: none; flex: 1; min-width: 0; padding-left: 0; font-size: calc(18px * var(--tx, 1)); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 html.inapp.menupage .appbar:not(.barmorph) > .menutitle { display: block; }
 html.inapp.menupage .appbar:not(.barmorph) > :is(.secpill, #btnReset, .seg) { display: none !important; }

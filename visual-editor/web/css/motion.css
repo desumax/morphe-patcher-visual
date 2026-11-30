@@ -4,6 +4,7 @@
 .uirow .tt { min-width: 0; }
 .uirow .tt small { display: block; }
 .uirow .seg3 { margin-left: auto; }
+.themerow.uirow .seg3 > button { flex: 1 1 auto; } /* (placeSeg3 gives both three-way toggles the longer one's length: the room is shared out) */
 /* the list design's live sample: a small real card under its toggle */
 .dprev { width: 100%; pointer-events: none; margin: 0 0 16px; text-align: left; }
 .dprev .group { margin: 0; }
