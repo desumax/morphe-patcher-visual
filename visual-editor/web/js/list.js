@@ -2643,7 +2643,7 @@ window.addEventListener("resize", () => { if (barStays()) $("app").classList.rem
   const barFollow = d => {
     const sc = $("scroller"), y = sc.scrollTop, app = $("app");
     if (window.vEditing) return;
-    if (app.classList.contains("searching") || pickerOpen || barStays()) { app.classList.remove("barhidden"); acc = 0; return; }
+    if (app.classList.contains("searching") || pickerOpen || barStays()) { if (app.classList.contains("barhidden")) app.classList.remove("barhidden"); acc = 0; return; } // (written only when it changes: see layout.js mc)
     // only your own scrolling moves the bar: jumps to a setting (and holds) leave it where it is
     if (performance.now() < progScrollUntil || press) { acc = 0; return; }
     acc = Math.sign(d) === Math.sign(acc) ? acc + d : d;

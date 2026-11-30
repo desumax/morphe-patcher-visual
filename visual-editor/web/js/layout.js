@@ -124,7 +124,7 @@ if (window.ResizeObserver) { const ro = new ResizeObserver(() => glassArtPlace()
 // colour fringe (chroma) any more: on a dialog it took three more displacement passes, three channel picks
 // and two composites over one of the largest surfaces, every frame the preview moved under it, for a hairline
 // of colour. Maps are cached by size, corner and recipe (see lensFilter). The recipes are the lab's. What bends:
-//   2 Full:  top bar, tabs, dialogs, menu, snackbar, and up to LENS_CAP chosen thumbs on screen;
+//   2 Full:  top bar, tabs, dialogs, menu, snackbar, and up to LENS_CAP chosen thumbs on the screen;
 //   1 Light: top bar, tabs, dialogs, menu, snackbar;
 //   0 Flat:  nothing.
 // Cards and tracks never bend: they scroll, and each would be sampled again on every frame of a scroll
@@ -146,7 +146,7 @@ const LENS_ROLES = [
   { sel: ".seg3.th > .seg3-th, .ctl .opt[aria-pressed=\"true\"]", L: "thumb", tier: 2, cap: true },
   // (toggles, wheels and every gliding choice bend only while they move: the motion lens, lensCopyOf/lensInstance)
 ];
-const LENS_CAP = 6;
+const LENS_CAP = 12; // (per screen in reading order, wherever they are scrolled: a screen has 12 at most)
 const lensOK = (() => { try { return CSS.supports("backdrop-filter", "url(#x)") || CSS.supports("-webkit-backdrop-filter", "url(#x)"); } catch { return false; } })();
 // maps by size and recipe, oldest first; at most LENS_KEEP, so resizing or many dialog sizes can't grow the
 // page without end (a map an element still wears is never dropped)
@@ -270,10 +270,9 @@ function liquidSync(t, menuToo) {
   lensRaf = 0;
   const ph = $("phone"), tier = theme === "glass" ? +(ph.dataset.gt || 0) : 0;
   if (!tier) { lensOn.forEach(lensClear); lensOn = new Set(); return; }
-  const vh = innerHeight, vw = innerWidth, want = [], seen = new Set(), keep = new Set();
+  const want = [], seen = new Set(), keep = new Set(), barAway = $("app").classList.contains("barhidden");
   // the top bar slid away while scrolling keeps its glass: taking it off and baking it again on every hide
   // and show was work in the middle of a swipe, and the bar came back without its glass for a moment
-  const barAway = $("app").classList.contains("barhidden");
   // The menu and a screen changing places in the app (the menu behind a Back swipe, the frames that hand
   // over after Back, a card's screen growing out of the menu): the menu's glass stays as it is until that is
   // over. Under the swipe the menu stands to one side, so a thumb near that edge counted as off the screen,
@@ -284,24 +283,23 @@ function liquidSync(t, menuToo) {
   // last thumbs lost their lenses to LENS_CAP as its layer was made, and the chips of its bottom card were
   // drawn blank for a frame or two at the start of every Back swipe (the phone, same evening).
   const handing = !menuToo && document.documentElement.matches(".peekback, .peekreset, .cardgrow"), menu = $("picker");
-  // the list's thumbs count only where the list can be seen: inside the scroller, below the sticky preview
-  // (the window's bounds let a hidden thumb take one of the LENS_CAP places)
-  const scr = $("scroller"), sc = scr.getBoundingClientRect(), stk = $("stick"), lt = Math.max(sc.top, stk && stk.offsetHeight ? stk.getBoundingClientRect().bottom : sc.top), lb = sc.bottom;
+  // Which parts wear a lens never depends on where they are scrolled or slid to (Max, Nov 30: text and
+  // controls flashed while scrolling the main menu, search results and other pages). It used to: parts were
+  // dealt by whether they were in view, again 120 ms after every scroll and with each bar hide or show, and on
+  // the phone a lens put on or taken off drops that part's words and thumb for a frame, right where you
+  // look. Out of view a lens costs nothing (it is not drawn), so the deal now changes only when the parts
+  // themselves do (redraws, choices, dialogs, the menu and the design opening or closing).
   // reads first, then writes (one layout)
   for (let i = LENS_ROLES.length - 1; i >= 0; i--) { // later roles win
     const R = LENS_ROLES[i]; if (tier < R.tier || !lensOK) continue; // backdrop lenses only where they draw
     let n = 0;
     ph.querySelectorAll(R.sel).forEach(e => {
       if (seen.has(e) || (R.cap && n >= LENS_CAP)) return; seen.add(e);
-      if (barAway && lensOn.has(e) && e.closest(".appbar")) { keep.add(e); return; }
+      // (the bar's parts keep their glass while the bar slides away and back: dealt as it came back, still
+      // faded, they lost it and got it again 420 ms later, a flash of the bar's icons after each scroll up)
+      if (lensOn.has(e) && e.closest(".appbar") && (barAway || e.checkVisibility && !e.checkVisibility({ checkOpacity: true, opacityProperty: true }))) { keep.add(e); return; }
       if (menuToo ? !menu.contains(e) : handing && menu.contains(e)) { if (lensOn.has(e)) keep.add(e); return; }
-      // The menu's glass is dealt wherever it is in the menu: scrolling the long menu (Group screens into
-      // tabs off) put the lenses of its toggles on as they came into view and took them off as they left,
-      // once the scroll stopped, and on the phone a lens put on or taken off drops the toggle's words and
-      // thumb for a frame (Max, Nov 30: a flash when scrolling the main page). It has two toggles at most.
       const b = e.getBoundingClientRect(); if (b.width < 4 || b.height < 4) return;
-      if (!menu.contains(e) && (b.bottom < 0 || b.top > vh || b.right < 0 || b.left > vw)) return;
-      if (R.cap && scr.contains(e) && (b.bottom <= lt || b.top >= lb)) return;
       if (e.checkVisibility && !e.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true, opacityProperty: true, visibilityProperty: true })) return; // a closed menu or dialog
       n++;
       const m = R.of ? e.querySelector(R.of) : e; if (!m) return;
@@ -321,11 +319,11 @@ function liquidSoon() { if (!lensRaf && theme === "glass") lensRaf = requestAnim
   const mo = new MutationObserver(liquidSoon), A = ["aria-pressed", "aria-selected", "aria-checked", "data-at"];
   ["list", "tabs", "pickGrid"].forEach(id => { const e = $(id); if (e) mo.observe(e, { childList: true, subtree: true, attributes: true, attributeFilter: A }); });
   const bar = document.querySelector(".appbar"); if (bar) mo.observe(bar, { childList: true, subtree: true, attributes: true, attributeFilter: A });
-  const mc = new MutationObserver(() => { liquidSoon(); setTimeout(liquidSoon, 420); }); // again once it has faded in or out
-  ["dlg", "picker", "snack", "app"].forEach(id => { const e = $(id); if (e) mc.observe(e, { attributes: true, attributeFilter: ["class"] }); });
+  // again once it has faded in or out; only for a class that really changed (the top bar's code wrote the
+  // same classes on #app at every frame of a scroll in search, and each write dealt the glass again)
+  const mc = new MutationObserver(l => { if (!l.some(m => m.oldValue !== m.target.getAttribute("class"))) return; liquidSoon(); setTimeout(liquidSoon, 420); });
+  ["dlg", "picker", "snack", "app"].forEach(id => { const e = $(id); if (e) mc.observe(e, { attributes: true, attributeFilter: ["class"], attributeOldValue: true }); });
   mo.observe($("phone"), { attributes: true, attributeFilter: ["data-gt", "class"] });
-  // only Full has glass in the list (chosen thumbs), so only Full looks again after a scroll
-  let st = 0; document.addEventListener("scroll", () => { if ($("phone").dataset.gt !== "2") return; clearTimeout(st); st = setTimeout(liquidSoon, 120); }, { capture: true, passive: true });
   addEventListener("resize", liquidSoon);
 }
 // Frame watch (rebuilt Nov 23 evening, after a Snapdragon 8 Gen 5 was told it was too slow): 90 frames
@@ -341,8 +339,8 @@ const GLASS_WINDOWS = 8, GLASS_SLOW_OF = 6;
 let glassWatch = null;
 function glassSample(ev) {
   if (ev && ev.type === "scroll") { if (ev.target !== $("scroller") && ev.target !== $("picker")) return; } // the preview's own motion isn't a scroll of the list
-  else setTimeout(liquidSoon, 40); // a menu or dialog opening: its glass gets its lens once it shows (a scroll never asks: the
-  // listener above looks again only in Full, once the scroll has been quiet for 120 ms, so a gesture measures nothing)
+  else setTimeout(liquidSoon, 40); // a menu or dialog opening: its glass gets its lens once it shows (a scroll never deals the
+  // glass again: liquidSync's choice does not depend on where things are scrolled)
   if (theme !== "glass" || glassWatch || typeof glassForced === "number" || document.hidden) return;
   const dts = []; let last = 0, skip = 8;
   glassWatch = requestAnimationFrame(function f(t) {
