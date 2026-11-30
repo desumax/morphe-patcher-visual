@@ -238,11 +238,12 @@ function afterChange(k, before, sure) {
   if (peekPar && sectionKeys().filter(x => PARENT_OF[x] === peekPar || DIRECT_PARENT[x] === peekPar).every(kidVisible)) peekPar = null; // unlocked: shown as usual
   const settle = holdRow(k);
   if (k === "morphe_change_form_factor") buildMembers(); // a Tablet layout brings back tablet-only settings (offDevice)
-  commit(); select(k); settle();
+  const own = inlineSwOf(k); // a switch drawn among a list's toggles (LIST_SWITCHES): its list's card stays selected and its picture shows it
+  commit(); select(own || k); settle();
   // the whole preview only pulses when nothing in it stands for this setting
   const sb = document.querySelector(".stagebox"); if (sb && !document.querySelector(`#stage [data-k="${k}"], #stage [data-also~="${k}"]`) && !proxyEls(k).length) { sb.classList.remove("changed"); void sb.offsetWidth; sb.classList.add("changed"); }
   tapFeel("toggle");
-  if (SCN[k]) playScenario(k, before);
+  if (own) { if (SCN[own]) playScenario(own); } else if (SCN[k]) playScenario(k, before);
   // teleport back to the setting that was waiting on this one
   if (returnTo && parentsOk(returnTo.key) && dependsOn(returnTo.key, k)) {
     const back = returnTo; returnTo = null;
@@ -319,6 +320,7 @@ function screenLead(k) {
   return (kids.find(p => title(p.key) === title(k)) || kids.find(p => String(title(p.key)).toLowerCase().startsWith(t)) || {}).key || null;
 }
 function goToSetting(k, after) {
+  if (inlineSwOf(k)) k = inlineSwOf(k); // a switch drawn among a list's toggles (LIST_SWITCHES): that list's card
   const isScreen = PREF[k] && PREF[k].type === "screen", kids = isScreen ? screenKids(k) : [];
   const flashKids = () => kids.forEach(p => document.querySelectorAll(`#list [data-row="${p.key}"]`).forEach(el => { if (el.offsetParent) flashRow(el); }));
   const lead = isScreen ? screenLead(k) : null;

@@ -562,7 +562,16 @@ function stateChip(k) {
 function summaryFor(k) { const p = PREF[k]; const v = V(k);
   // a list drawn as toggles (listChoices): Morphe's "Enter ... separated by new lines" would ask for typing
   if (p.type === "string" && isListBox(k) && !listJSON(k) && !listNumeric(k) && listNames(k)) return ""; // name lists carry no explanation line (Max, Nov 29: menu items, then the carousel filter)
-  if (p.type === "boolean") return cleanSum(k, fmtSum(k, (v ? p.summaryOn : p.summaryOff) || p.summary || "")); return fmtSum(k, p.summary || ""); }
+  if (p.type === "boolean") return cleanSum(k, fmtSum(k, typedLinesOut(k, (v ? p.summaryOn : p.summaryOff) || p.summary || ""))); return fmtSum(k, p.summary || ""); }
+// A switch whose list under it is drawn as toggles (listChoices) drops the lines that say how to type its entries
+// (Max, Nov 30: "• Enter a keyword or full name (e.g., Ask, ...)" on Comments carousel filter); a single line left
+// loses its bullet
+const namedKid = k => (KIDS[k] || []).some(x => PREF[x].type === "string" && isListBox(x) && !listJSON(x) && !listNumeric(x) && listNames(x));
+function typedLinesOut(k, t) {
+  if (!t || !namedKid(k)) return t;
+  const ls = String(t).split("\n").filter(l => !/^\s*[\u2022\u00b7]?\s*(Enter|Type|Add)\b/i.test(l));
+  return (ls.filter(l => l.trim()).length === 1 ? ls.map(l => l.replace(/^\s*[\u2022\u00b7]\s*/, "")) : ls).join("\n");
+}
 // "Disable X" reads "X" in the clean design, with On on the left and Off on the right, but Morphe's
 // description still tells what turning it on does ("Disables playlist and live chat panels from opening
 // automatically" under "Player popup panels: On | Off" said the opposite of the toggle; Max, Nov 23, again).
@@ -682,6 +691,12 @@ const LIST_NAMES = {
   morphe_hide_account_menu_filter_strings: ["Your videos", "Your movies", "Your clips", "Your courses", "Your Premium benefits", "Get YouTube Premium", "Purchases and memberships", "Time watched", "Your data in YouTube", "Help & feedback"],
   morphe_hide_feed_flyout_menu_filter_strings: ["Play next in queue", "Add to queue", "Save to Watch later", "Save to playlist", "Download video", "Share", "Not interested", "Don't recommend channel", "Report"],
 };
+// Switches of their own that hide an item of the same menu, drawn among the list's toggles at the item's place
+// (Max, Nov 30: Downloads sat apart under the Library / You bottom menu filter's toggles; Morphe keeps it a
+// separate switch because the name filter can't reach that item). [name, switch, index in the names]
+const LIST_SWITCHES = { morphe_hide_account_menu_filter_strings: [["Downloads", "morphe_hide_account_menu_downloads", 1]] };
+// the list a switch is drawn in, while that list is drawn as toggles (else the switch keeps its own row)
+const inlineSwOf = x => { for (const [k, l] of Object.entries(LIST_SWITCHES)) if (PREF[k] && PREF[x] && l.some(e => e[1] === x) && isListBox(k) && listNames(k)) return k; return null; };
 function listNames(k) {
   if (LIST_NAMES[k]) return LIST_NAMES[k];
   const src = [PREF[k].summary, ...(PREF[k].parents || []).map(x => PREF[x.key]?.summary)].map(t => /\(e\.g\.,?\s*([^)]+)\)/i.exec(String(t || ""))).find(Boolean);
@@ -695,7 +710,14 @@ function listChoices(k, dis) {
     : `<button class="sw" role="switch" data-lch="${esc(t)}" aria-checked="${on}" ${dis} aria-label="Hide ${esc(t)}"></button>`;
   // long names (menu items) one to a line, so they are read whole instead of cut (Max, Nov 29)
   const one = all.reduce((n, t) => n + t.length, 0) / Math.max(1, all.length) > 12;
-  return `<div class="ctl lch2${one ? " one" : ""}" data-lst="${k}">${all.map(t => `<span class="lchc"><span class="lchn">${esc(t)}</span>${tog(t, items.includes(t))}</span>`).join("")}</div>`;
+  const cells = all.map(t => `<span class="lchc"><span class="lchn">${esc(t)}</span>${tog(t, items.includes(t))}</span>`);
+  // a menu item with a switch of its own (LIST_SWITCHES): the same toggle, bound to that switch (data-sw)
+  (LIST_SWITCHES[k] || []).filter(([, x]) => PREF[x]).forEach(([t, x, i]) => { const on = !!V(x);
+    const b = design === "clean"
+      ? `<button class="lt7" role="switch" data-sw="${x}" aria-checked="${on}" data-at="${on ? "l" : "r"}" data-tone="${on ? "neg" : "pos"}" ${dis} aria-label="${esc(t)}: ${on ? "Hide" : "Show"}"><i></i><span>Hide</span><span>Show</span></button>`
+      : `<button class="sw" role="switch" data-sw="${x}" aria-checked="${on}" ${dis} aria-label="Hide ${esc(t)}"></button>`;
+    cells.splice(Math.min(i, cells.length), 0, `<span class="lchc" data-lchsw="${x}"><span class="lchn">${esc(t)}</span>${b}</span>`); });
+  return `<div class="ctl lch2${one ? " one" : ""}" data-lst="${k}">${cells.join("")}</div>`;
 }
 function listChoose(k, t) {
   lchPeek = null;
@@ -707,20 +729,66 @@ function listChoose(k, t) {
 function listBox(k, dis) {
   if (!listJSON(k) && !listNumeric(k) && listNames(k)) return listChoices(k, dis);
   const items = listItems(k), num = listNumeric(k);
-  const chips = items.map((t, i) => `<span class="lchip">${esc(t)}${num ? "×" : ""}<button class="lx" data-lx="${i}" ${dis} aria-label="Remove ${esc(t)}">${I("close")}</button></span>`).join("");
+  const chips = items.map((t, i) => `<span class="lchip" data-t="${esc(t)}">${esc(t)}${num ? "×" : ""}<button class="lx" data-lx="${i}" ${dis} aria-label="Remove ${esc(t)}">${I("close")}</button></span>`).join("");
   if (listJSON(k)) return `<div class="ctl lst" data-lst="${k}">${chips}<span class="lhint">${items.length ? "Add more" : "No channels yet. Add one"} from a video's ⋮ menu: Whitelist channel</span></div>`;
   return `<div class="ctl lst" data-lst="${k}">${chips}
     <span class="ladd"><input class="lin" data-lin="${k}" ${dis} placeholder="${num ? "Add speed" : "Add entry"}" ${num ? 'inputmode="decimal"' : ""} aria-label="Add to ${esc(shownTitle(k))}"><button class="lplus" data-ladd="${k}" ${dis} aria-label="Add">${I("plus")}</button></span></div>`;
 }
 // returns an error to show, or null once the entry is added
+// The list editor moves (Max, Nov 30: Custom filter, "this part of the UI is not animated"): a new entry grows out
+// of the field it was typed in, a removed one shrinks away where it was, the others glide to their new places, and
+// the field glides with them. One helper for every list of chips (filters, speeds, channel whitelists).
+function listFlip(k, fn, added, removed) {
+  const sel = `[data-lst="${CSS.escape(k)}"]`, box0 = document.querySelector(sel);
+  if (!box0 || GLIDE_REDUCED.matches) return fn();
+  const was = new Map(); box0.querySelectorAll(".lchip").forEach(c => was.set(c.dataset.t, c.getBoundingClientRect()));
+  const add0 = box0.querySelector(".ladd")?.getBoundingClientRect(), gone = removed != null ? [...box0.querySelectorAll(".lchip")].find(c => c.dataset.t === removed) : null;
+  const ghost = gone && (() => { const r = gone.getBoundingClientRect(), g = gone.cloneNode(true); g.removeAttribute("data-t"); g.classList.add("lghost"); g.querySelector("button")?.setAttribute("tabindex", "-1"); return { g, r }; })();
+  const out = fn();
+  const box = document.querySelector(sel); if (!box) return out;
+  const spring = cssVar("--spring") || "ease-out", dur = 460;
+  box.querySelectorAll(".lchip").forEach(c => {
+    const r = c.getBoundingClientRect(), o = was.get(c.dataset.t);
+    if (o) { const dx = o.left - r.left, dy = o.top - r.top; if (Math.abs(dx) + Math.abs(dy) > .5) c.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], { duration: dur, easing: spring }); }
+    else if (c.dataset.t === added && add0) { // out of the field
+      const dx = add0.left + 11 - r.left, dy = add0.top + add0.height / 2 - (r.top + r.height / 2);
+      c.animate([{ transform: `translate(${dx}px, ${dy}px) scale(.6)`, opacity: 0 }, { opacity: 1, offset: .35 }, { transform: "none", opacity: 1 }], { duration: dur + 80, easing: spring });
+    }
+  });
+  const add1 = box.querySelector(".ladd"), r1 = add1?.getBoundingClientRect();
+  if (add0 && r1) { const dx = add0.left - r1.left, dy = add0.top - r1.top; if (Math.abs(dx) + Math.abs(dy) > .5) add1.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], { duration: dur, easing: spring }); }
+  if (ghost) { // the removed entry shrinks where it was, over the others gliding in
+    const br = box.getBoundingClientRect(), { g, r } = ghost;
+    Object.assign(g.style, { position: "absolute", left: `${r.left - br.left}px`, top: `${r.top - br.top}px`, width: `${r.width}px`, height: `${r.height}px`, margin: 0, pointerEvents: "none", zIndex: 1 });
+    if (getComputedStyle(box).position === "static") box.style.position = "relative";
+    box.appendChild(g);
+    g.animate([{ transform: "none", opacity: 1 }, { transform: "scale(.6)", opacity: 0 }], { duration: 240, easing: "cubic-bezier(.4,0,1,1)", fill: "forwards" }).onfinish = () => g.remove();
+  }
+  return out;
+}
+// an entry that is already there, or a speed out of range: the field shakes, the entry it matches pulses
+function listNope(k, t) {
+  const box = document.querySelector(`[data-lst="${CSS.escape(k)}"]`); if (!box || GLIDE_REDUCED.matches) return;
+  box.querySelector(".ladd")?.animate([{ transform: "none" }, { transform: "translateX(-5px)" }, { transform: "translateX(4px)" }, { transform: "translateX(-2px)" }, { transform: "none" }], { duration: 320, easing: "ease-out" });
+  const same = [...box.querySelectorAll(".lchip")].find(c => c.dataset.t === t || (listNumeric(k) && Number(c.dataset.t) === Number(String(t).replace(",", "."))));
+  same?.animate([{ transform: "none", boxShadow: "0 0 0 0 transparent" }, { transform: "scale(1.08)", boxShadow: "0 0 0 2px var(--m-primary)", offset: .4 }, { transform: "none", boxShadow: "0 0 0 0 transparent" }], { duration: 520, easing: "ease-out" });
+}
 function listAdd(k, raw) {
-  const t = String(raw).trim(); if (!t) return null;
+  const t = String(raw).trim(); if (!t) { listNope(k, ""); return null; }
+  const err = listAdd0(k, t); if (err) listNope(k, t); return err;
+}
+function listAdd0(k, t) {
   const items = listItems(k);
   if (listNumeric(k)) { const n = Number(t.replace(",", ".")); if (!(n > 0 && n <= 8)) return "Enter a speed between 0.05 and 8"; if (items.some(x => Number(x) === n)) return "Already in the list"; items.push(String(n).includes(".") ? String(n) : n.toFixed(1)); if (!/cycle/.test(k)) items.sort((a, b) => a - b); } // a cycle keeps its order: it is the order taps go through
   else { if (items.includes(t)) return "Already in the list"; items.push(t); }
-  listSet(k, items); return null;
+  const shown = listNumeric(k) ? items.find(x => Number(x) === Number(t.replace(",", "."))) : t;
+  listFlip(k, () => listSet(k, items), shown); return null;
 }
 function listRemove(k, i) {
+  const t = listItems(k)[i];
+  return listFlip(k, () => listRemove0(k, i), null, t);
+}
+function listRemove0(k, i) {
   if (!listJSON(k)) { const items = listItems(k); items.splice(i, 1); return listSet(k, items); }
   const es = jsonEntries(V(k)).filter(e => e.name || e.id); es.splice(i, 1);
   ensureMod(); touchSel(k); const before = state[k]; setPref(k, es.length ? JSON.stringify(es) : ""); afterChange(k, before);
@@ -1391,9 +1459,9 @@ function renderList() {
       // a sub-option of a sub-option (Audio time stretching needs Audio pitch controls) sits right under
       // the one it depends on, one step further in
       const deep = x => DIRECT_PARENT[x] && DIRECT_PARENT[x] !== k && ks.includes(DIRECT_PARENT[x]);
-      const flat = byPosition(ks).filter(x => !deep(x)), order = [];
+      const flat = byPosition(ks).filter(x => !deep(x) && !inlineSwOf(x)), order = []; // (a switch drawn among a list's toggles has no row)
       const put = x => { order.push(x); byPosition(ks.filter(y => deep(y) && DIRECT_PARENT[y] === x)).forEach(put); };
-      flat.forEach(put); ks.forEach(x => { if (!order.includes(x)) order.push(x); });
+      flat.forEach(put); ks.forEach(x => { if (!order.includes(x) && !inlineSwOf(x)) order.push(x); });
       out = `<div class="unit">${out}<div class="kids ${lastOpen.has(k) ? "open" : ""}" data-kids-of="${k}"><div class="kin${compactWord(k) ? " duo2" : ""}">${order.map(x => { const h = rowHTML(x, isLive(x)); return deep(x) ? h.replace('class="row ', 'class="row deep ') : h; }).join("")}</div></div></div>`;
     }
     return out;
@@ -1615,7 +1683,9 @@ function fitPills(box, pills, textOf, chrome, tight = false, pre) {
   // on one line (Off · Volume · Brightness · Speed), they share the line in proportion to their text.
   if (maxCols < n) {
     const own = pills.map(o => Math.ceil(optCtx.measureText(textOf(o)).width + chrome)), sum = own.reduce((a, b) => a + b, 0) + gap * (n - 1);
-    if (sum <= W) { box.style.gridTemplateColumns = own.map(w => `minmax(${w}px, ${w}fr)`).join(" "); box.style.justifyContent = ""; return; }
+    // (the room left over goes to the shorter pills, evenly: a long label keeps its own width instead of taking most
+    // of it, Max, Nov 30: "Default (160)" in Volume steps was wide and its six numbers narrow)
+    if (sum <= W) { box.style.gridTemplateColumns = own.map(w => `minmax(${w}px, 1fr)`).join(" "); box.style.justifyContent = ""; return; }
     // Short values that only just miss one line (Auto · 2160p · … · 240p) get a smaller text and the
     // least padding to stay on it, down to 10.5 px text; past that they wrap as usual.
     if (tight) {
@@ -1890,7 +1960,9 @@ function glideRun(box, f, t, o) {
     const ctr = fr => { let m = 0, sx = 0, sy = 0; fr.forEach(q => { const a = Math.max(0, q.w) * Math.max(0, q.h) * (q.o ?? 1); m += a; sx += a * (q.x + q.w / 2); sy += a * (q.y + q.h / 2); }); return m > 1 ? [sx / m, sy / m] : null; };
     let c = [f.x + f.w / 2, f.y + f.h / 2]; const cs = frames.map(fr => (c = ctr(fr) || c));
     const sp = cs.map((q, j) => j ? Math.hypot(q[0] - cs[j - 1][0], q[1] - cs[j - 1][1]) : 0), top = Math.max(1, ...sp);
-    const copy = lensCopy = lensCopyOf(box), inst = lensInstance(copy, lensMap(t.w, t.h, Math.min(o.radius ?? 999, t.w / 2, t.h / 2), LENS_MOTION));
+    const LS7 = lensFor(box); // tabs and option pills: the Pill lens version (LENS_PILLS)
+    const copy = lensCopy = lensCopyOf(box), inst = lensInstance(copy, lensMap(t.w, t.h, Math.min(o.radius ?? 999, t.w / 2, t.h / 2), LS7));
+    let lx = null, ly = null;
     box.classList.add("lensing");
     // only the items the glass passes over go through the lens (their words hidden in the control, shown in the
     // copy); the others stay the control's own (Max, Nov 30: the next and previous tabs were touched too)
@@ -1902,13 +1974,15 @@ function glideRun(box, f, t, o) {
       // frozen with the row's own words hidden, so every tab label was missing until the glide ended)
       const jf = Math.max(0, Math.min(last, ct / STEP)) || 0, j = Math.floor(jf), u = jf - j, q0 = cs[j], q1 = cs[Math.min(last, j + 1)];
       const x = q0[0] + (q1[0] - q0[0]) * u, y = q0[1] + (q1[1] - q0[1]) * u, v = sp[Math.min(last, j + 1)] / top;
-      k += (Math.min(1, v * 1.6) - k) * .35; // eased toward the speed: rises with the motion, falls as it settles
+      k += ((LS7.hold ? (v > .04 ? 1 : 0) : Math.min(1, v * 1.6)) - k) * .35; // eased toward the speed: rises with the motion, falls as it settles
       if (k > .3) peaked = true;
       // the bend has faded out while the colour still moves: the control's own words come back now, not on the
       // last frame (filtered words are drawn a shade differently, and swapping them as the colour landed showed
       // as a jump in the resting toggle)
       if (peaked && k < .05) { lensEnd(); return; }
-      inst.place(x - t.w / 2, y - t.h / 2); inst.set(k); lensTint(copy); lensOver(items, x - t.w / 2, y - t.h / 2, t.w, t.h); raf = requestAnimationFrame(step);
+      if (lx === null || !LS7.lag) { lx = x; ly = y; } else { lx += (x - lx) * (1 - LS7.lag); ly += (y - ly) * (1 - LS7.lag); }
+      if (LS7.mag) copy.style.setProperty("--lmag", (1 + (LS7.mag - 1) * k).toFixed(3));
+      inst.place(lx - t.w / 2, ly - t.h / 2); inst.set(k); lensTint(copy); lensOver(items, Math.min(x, lx) - t.w / 2, Math.min(y, ly) - t.h / 2, t.w + Math.abs(x - lx), t.h + Math.abs(y - ly)); raf = requestAnimationFrame(step);
     };
     step();
     lensEnd = () => { cancelAnimationFrame(raf); inst.remove(); copy.remove(); box.classList.remove("lensing"); items.forEach(q => q.el.classList.remove("lensin")); lensEnd = null; };
@@ -2288,7 +2362,7 @@ function renderInspector() {
   else {
     const a = A[k];
     const src = p.sourceFile ? `<a href="https://github.com/MorpheApp/morphe-patches/blob/main/${esc(p.sourceFile)}" target="_blank" rel="noopener">${esc(p.sourceFile.split("/").pop())}</a>` : "–";
-    $("selCard").innerHTML = `<h2>Selected</h2><h3>${esc(shownTitle(k))}</h3><p>${esc(cleanSum(k, fmtSum(k, p.summary || "")) || summaryFor(k) || "")}</p>
+    $("selCard").innerHTML = `<h2>Selected</h2><h3>${esc(shownTitle(k))}</h3><p>${esc(cleanSum(k, fmtSum(k, typedLinesOut(k, p.summary || ""))) || summaryFor(k) || "")}</p>
       <dl class="kv">
         <dt>Key</dt><dd>${esc(k)}</dd>
         <dt>Adapter</dt><dd><span class="pill">${a ? (a.kind === "scenario" ? "ScenarioAnimation" : KIND_NAME[a.kind]) : KIND_NAME.fallback}</span></dd>

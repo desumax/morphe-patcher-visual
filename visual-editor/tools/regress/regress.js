@@ -1081,6 +1081,85 @@ const CHECKS = [
     },
   },
   {
+    name: "list-cards-nov30-1112",
+    report: "Nov 30 (11:12): Comments carousel filter kept a description line about typing that no longer applies; Downloads sat apart from the Library / You bottom menu filter's toggles; Volume steps read 'Device default (160)' with narrow number pills",
+    async run() {
+      const { p, ctx } = await open("app/index.html");
+      const r = await p.evaluate(async () => {
+        const W = ms => new Promise(r => setTimeout(r, ms)), out = {}; setPicker(false); await W(300);
+        out.sum = summaryFor("morphe_hide_comments_carousel");
+        setPref("morphe_hide_account_menu", true); renderList(); goToSetting("morphe_hide_account_menu_filter_strings"); await W(1500);
+        const box = document.querySelector('[data-lst="morphe_hide_account_menu_filter_strings"]');
+        out.cells = box ? [...box.querySelectorAll(".lchc .lchn")].map(e => e.textContent) : [];
+        out.dlRow = !!document.querySelector('#list [data-row="morphe_hide_account_menu_downloads"]');
+        const b = box && box.querySelector('[data-sw="morphe_hide_account_menu_downloads"]'); const was = V("morphe_hide_account_menu_downloads");
+        if (b) { b.click(); await W(600); } out.dlFlip = V("morphe_hide_account_menu_downloads") !== was; out.sel = selected;
+        PREF.morphe_swipe_volume_steps.entries[0].label = "Device default (160)";
+        setPref("morphe_swipe_left_zone", "VOLUME"); setPref("morphe_swipe_right_zone", "VOLUME"); renderList(); goToSetting("morphe_swipe_volume_steps"); await W(1500);
+        const o = [...document.querySelectorAll('#list [data-row="morphe_swipe_volume_steps"] .opt')].filter(e => e.offsetWidth);
+        out.vol = o.map(e => [e.textContent.trim(), e.offsetWidth]);
+        return out;
+      });
+      ok(!/Enter a keyword/.test(r.sum) && /Hiding all items/.test(r.sum) && !/^\s*\u2022/.test(r.sum), `Comments carousel filter description: ${JSON.stringify(r.sum)}`);
+      ok(r.cells[1] === "Downloads" && !r.dlRow, `Downloads is not among the menu filter's toggles in its place: ${r.cells.slice(0, 3)} (own row: ${r.dlRow})`);
+      ok(r.dlFlip && r.sel === "morphe_hide_account_menu_filter_strings", `the Downloads toggle didn't switch Hide Downloads from the filter's card (${r.dlFlip}, ${r.sel})`);
+      const nums = r.vol.slice(1).map(x => x[1]);
+      ok(r.vol[0] && r.vol[0][0] === "Default (160)", `Volume steps' first pill reads ${r.vol[0] && r.vol[0][0]}`);
+      ok(nums.length === 6 && Math.max(...nums) - Math.min(...nums) <= 1 && r.vol[0][1] < nums[0] * 3, `Volume steps' number pills aren't given the room: ${JSON.stringify(r.vol)}`);
+      await ctx.close();
+    },
+  },
+  {
+    name: "ambient-light-blur-and-dim-duration-nov30",
+    report: "Nov 30 (11:12): Light blur in Ambient mode didn't follow Morphe's light (the whole picture blurred top to bottom); Dim duration set off no scroll when the wheel turned, and its loop carried on through a change",
+    async run() {
+      const { p, ctx } = await open("app/index.html");
+      const r = await p.evaluate(async () => {
+        const W = ms => new Promise(r => setTimeout(r, ms)), out = {}; setPicker(false); await W(300);
+        setPref("morphe_enhanced_ambient_mode", true);
+        const near = b => { setPref("morphe_enhanced_ambient_mode_blur", b); quickSection("ambient"); renderStage(); const e = document.querySelector("#stage .amb-near"), f = document.querySelector("#stage .amb-soft"); return e && f ? [parseFloat(/blur\(([\d.]+)px/.exec(e.style.filter)[1]), parseFloat(/blur\(([\d.]+)px/.exec(f.style.filter)[1])] : null; };
+        out.b0 = near(0); out.b100 = near(100);
+        renderList(); goToSetting("morphe_enhanced_ambient_mode_dim_duration"); await W(1500);
+        const row = document.querySelector('[data-row="morphe_enhanced_ambient_mode_dim_duration"]'); row.click(); await W(2500);
+        const y = () => { const c = document.querySelector("#canvas .acn7"); return c ? new DOMMatrix(getComputedStyle(c).transform).f : null; };
+        const wh = row.querySelector(".wheel"), w = wheelOf(wh), cur = (V("morphe_enhanced_ambient_mode_dim_duration") - w.min) / w.step;
+        wheelSet(wh, cur + 3, false); await W(80); out.y0 = y(); await W(1500); out.y1 = y(); wheelSet(wh, cur + 3, true);
+        return out;
+      });
+      ok(r.b0 && Math.abs(r.b0[0] - 360 / 32) < .2 && Math.abs(r.b0[1] - 36) < .2, `Light blur 0: next to the film W/32, far W/10 (${r.b0})`);
+      ok(r.b100 && Math.abs(r.b100[0] - 360 / 32 * 4) < .2, `Light blur 100: next to the film four times W/32 (${r.b100})`);
+      ok(r.y0 !== null && Math.abs(r.y0) < 1 && r.y1 < -40, `a turn of the Dim duration wheel doesn't start one scroll (page at ${r.y0} then ${r.y1})`);
+      await ctx.close();
+    },
+  },
+  {
+    name: "list-editor-entries-move-nov30",
+    report: "Nov 30 (11:12): Custom filter, adding words and using the entry box had no animation",
+    async run() {
+      const { p, ctx } = await open("app/index.html");
+      const r = await p.evaluate(async () => {
+        const W = ms => new Promise(r => setTimeout(r, ms)), out = {}, K = "morphe_custom_filter_strings"; setPicker(false); await W(300);
+        if (PREF.morphe_custom_filter) setPref("morphe_custom_filter", true); setPref(K, "^video_lockup"); renderList(); goToSetting(K); await W(1500);
+        let box = document.querySelector(`[data-lst="${K}"]`), inp = box.querySelector(".lin"); const w0 = inp.offsetWidth;
+        inp.focus(); inp.value = "channel_bar"; inp.dispatchEvent(new Event("input", { bubbles: true })); await W(600);
+        out.grow = inp.offsetWidth > w0 + 20 && box.querySelector(".ladd").classList.contains("has");
+        inp.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); await W(20);
+        box = document.querySelector(`[data-lst="${K}"]`); const c = box.querySelector('.lchip[data-t="channel_bar"]');
+        out.addMoves = !!c && c.getAnimations().length > 0; await W(700);
+        box.querySelector(".lin").value = "channel_bar"; box.querySelector(".lin").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); await W(20);
+        out.nope = box.querySelector(".ladd").getAnimations().some(a => a.effect && a.effect.getKeyframes().some(k => /translateX/.test(k.transform || ""))); await W(700);
+        box.querySelector('.lchip[data-t="^video_lockup"] .lx').click(); await W(20);
+        out.ghost = !!document.querySelector(`[data-lst="${K}"] .lghost`); await W(500); out.gone = !document.querySelector(`[data-lst="${K}"] .lghost`);
+        return out;
+      });
+      ok(r.grow, "the entry field doesn't widen or light up while typed in");
+      ok(r.addMoves, "a new entry doesn't grow out of the field");
+      ok(r.nope, "a repeated entry doesn't shake the field");
+      ok(r.ghost && r.gone, `a removed entry doesn't shrink away (${r.ghost}, ${r.gone})`);
+      await ctx.close();
+    },
+  },
+  {
     name: "landscape-popups-and-menu-fit",
     report: "Nov 25 (landscape): the card menu was poorly laid out, popups were cut off at the top and bottom, and card lists cut off their longest line",
     async run() {

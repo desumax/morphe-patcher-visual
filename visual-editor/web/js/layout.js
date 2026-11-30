@@ -236,6 +236,21 @@ function lensInstance(el, map) {
 const LENS_MOTION = { band: 9, amount: 4.5 }; // the motion lens: a band of 9 px at the glass edge, words moved by at most 4.5 px (1.5 times the first, Max, Nov 30: "more intense"; twice melted the words)
 const LENS_WHEEL = { band: 8, amount: 3 }; // the wheel keeps the first strength: its band is small and a stronger bend made the numbers unreadable
 const motionLensOK = () => theme === "glass" && +($("phone").dataset.gt || 0) >= 1;
+// Tabs and option pills: five versions of their motion lens to choose from (Max, Nov 30: "the tabs and option pills
+// need further refinement, make me 5 iterations"); toggles and the wheel keep theirs. Picked in the web view's
+// inspector (Pill lens), saved in this browser. band/amount: the map; mag: the words under the glass grow to this
+// size at full speed; lag: the lens follows the colour this far behind (0 to 1 a frame); hold: full bend for as
+// long as the colour moves, instead of rising and falling with its speed.
+const LENS_PILLS = [
+  ["deep", "1 Deeper", { band: 12, amount: 6 }],
+  ["mag", "2 Magnifier", { band: 9, amount: 4.5, mag: 1.12 }],
+  ["rim", "3 Rim", { band: 5, amount: 7 }],
+  ["trail", "4 Trail", { band: 10, amount: 5, lag: .3 }],
+  ["steady", "5 Steady", { band: 9, amount: 5, hold: true }],
+];
+let lensPill = (() => { try { const v = localStorage.getItem(LS + "-pilllens"); return LENS_PILLS.some(s => s[0] === v) ? v : "deep"; } catch { return "deep"; } })();
+function setLensPill(v) { lensPill = v; try { localStorage.setItem(LS + "-pilllens", v); } catch { /* storage unavailable */ } }
+const lensFor = box => box.matches(".tabs7, .ctl.optgrid") ? (LENS_PILLS.find(s => s[0] === lensPill) || LENS_PILLS[0])[2] : LENS_MOTION;
 // A text-only copy of a control laid exactly over it (its sibling, same classes, so every rule still matches), with
 // every fill, border and shadow cleared: only words and icons. The control's own words are hidden (.lensing) while
 // the copy bends them.
@@ -439,6 +454,7 @@ function applyDevice() {
   $("devBtns").innerHTML = DEVICES.map(x => `<button class="btn" data-dev="${x.id}" aria-pressed="${x.id === device_}">${x.label}</button>`).join("");
 }
 $("devBtns").addEventListener("click", e => { const b = e.target.closest("[data-dev]"); if (!b) return; device_ = b.dataset.dev; applyDevice(); store.save(); });
+{ const ps = $("pillLens"); if (ps) { ps.innerHTML = LENS_PILLS.map(([v, t]) => `<option value="${v}">${t}</option>`).join(""); ps.value = lensPill; ps.addEventListener("change", e => setLensPill(e.target.value)); } }
 { const gs = $("glideStyle"); if (gs) { gs.innerHTML = GLIDE_STYLES.map(([v, t]) => `<option value="${v}">${t}</option>`).join(""); gs.value = glideStyle; gs.addEventListener("change", e => setGlideStyle(e.target.value)); } }
 { const gf = $("glassForce"); if (gf) { gf.value = glassForced === null ? "" : String(glassForced); gf.addEventListener("change", e => setGlassForce(e.target.value)); } }
 $("uiScale").addEventListener("input", e => { uiScale = Number(e.target.value); $("uiScaleOut").textContent = uiScale + "%"; applyDevice(); });

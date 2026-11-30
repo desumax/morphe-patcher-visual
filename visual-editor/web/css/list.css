@@ -153,6 +153,19 @@ input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer
 .lsole .ttl:empty { display: none; }
 .row > .side:has(> .sreset) { margin: -6px 0; } /* the pair may use the row's padding: a short card keeps its height and its toggle rises like the others */
 .lerr { grid-column: 1 / -1; flex-basis: 100%; font-size: calc(11.5px * var(--tx, 1)); color: var(--m-error); }
+/* the list editor's field (Max, Nov 30: Custom filter was not animated): it widens and lights up while typed in, its
+   + comes up once there is something to add, a message slides in under it (list.js listFlip/listNope move the chips) */
+.ladd { transition: border-color var(--dur, .2s) ease, background-color var(--dur, .2s) ease, box-shadow var(--dur, .2s) ease; }
+.ladd:focus-within { border-style: solid; border-color: var(--m-primary); background-color: color-mix(in srgb, var(--m-primary) 8%, transparent); }
+.ctl .ladd input.lin { transition: width var(--spring-dur) var(--spring); }
+.ctl .ladd:focus-within input.lin, .ctl .ladd.has input.lin { width: 148px; }
+.ladd .lplus { transition: transform var(--spring-dur) var(--spring), opacity var(--dur, .2s) ease, background-color var(--dur, .2s) ease; }
+.ladd:not(.has) .lplus { transform: scale(.78); opacity: .5; }
+.ladd.has .lplus { background-color: var(--m-primary); }
+.ladd.has .lplus svg { fill: var(--m-on-primary, #0b1d36); }
+.lerr { transition: opacity .2s ease, transform .28s var(--spring); }
+@starting-style { .lerr { opacity: 0; transform: translateY(-4px); } }
+.lchip.lghost { box-sizing: border-box; }
 .ctl a.opt.linkbtn { display: inline-flex; align-items: center; gap: 6px; color: var(--m-primary, #3ea6ff); text-decoration: none; width: max-content; } .ctl a.opt.linkbtn svg { width: 16px; height: 16px; fill: currentColor; } /* an info row's website (linkFor) */
 .ctl .opt.actbtn { display: inline-flex; align-items: center; gap: 6px; color: var(--m-primary, #3ea6ff); width: max-content; } .ctl .opt.actbtn svg { width: 16px; height: 16px; fill: currentColor; } /* a row that runs something in Morphe (actionFor) */
 .lhint { grid-column: 1 / -1; flex-basis: 100%; font-size: calc(12px * var(--tx, 1)); line-height: 1.35; color: var(--m-on-var, #aaa); } /* a list filled from somewhere else (channel whitelists): where to add to it */

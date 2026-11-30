@@ -251,7 +251,8 @@ youMenuScen("hide_account_menu", on => {
 youMenuScen("hide_account_menu_filter_strings", (v, prev) => {
   const focus = menuFocus("morphe_hide_account_menu_filter_strings", v, prev);
   const names = youFilter(v).length || focus ? youFilter(v) : ["Premium", "Time watched"]; // empty: what two lines would do
-  return { gone: nameHit(names), focus, was: focus ? t => nameHit([focus])(t) : null };
+  const dl = !!V("morphe_hide_account_menu_downloads"); // drawn among these toggles (LIST_SWITCHES)
+  return { gone: t => nameHit(names)(t) || (dl && t === "Downloads"), focus, was: focus ? t => nameHit([focus])(t) : null };
 });
 youMenuScen("hide_account_menu_downloads", on => ({ gone: t => !!on && t === "Downloads" }));
 // The comments carousel under a video (CommentsFilter.onCommentsLoaded: video_metadata_carousel): the comments
@@ -752,12 +753,13 @@ scen("ambient", "enhanced_ambient_mode_smoothing", (box, v) => {
 // Dim duration (AmbientLightController.onInteraction): a touch on the page or a scroll dims the light to a quarter
 // (DIMMED_STRENGTH 64 of 256) in 180 ms, and every further scroll starts the wait again; the light comes back, over
 // 1.6 s (RESTORE_DURATION_MS), once nothing has been touched for this many seconds. With 0 only the scroll itself
-// dims it (a touch does not) and it comes back 200 ms after the scroll ends (SCROLL_END_MS). The story runs in real
-// time: the page is scrolled up, the light waits and returns, then the page is scrolled back down, on repeat, with
-// both phones scrolled at the same moments. Everything is placed from one clock (ambDim), so a redraw or a move of
-// the slider carries on where the story was. No sentences.
+// dims it (a touch does not) and it comes back 200 ms after the scroll ends (SCROLL_END_MS).
+// One clear round a change (Max, Nov 30: turning the wheel set off no scroll, and the up-and-down loop that carried
+// on through a change was confusing): every new value starts the round over on both phones at once. The finger
+// scrolls the page up straight away, the light dims, waits its time and comes back; the page then fades back to
+// its top and the round plays again. No sentences.
 SCN_HOLD.morphe_enhanced_ambient_mode_dim_duration = 9000;
-const ambDim = { t0: 0, half: 0 };
+const ambDim = { t0: 0, key: "" };
 scen("ambient", "enhanced_ambient_mode_dim_duration", (box, v, other) => {
   box.innerHTML = device("port", ambPage(true));
   const dev = box.querySelector(".dev"), lit = dev.querySelector(".aml7"), f = box.querySelector("#scFinger"), W = dev.clientWidth, H = dev.clientHeight;
@@ -765,26 +767,27 @@ scen("ambient", "enhanced_ambient_mode_dim_duration", (box, v, other) => {
   cn.insertAdjacentHTML("beforeend", row7(3, "Up next · Fjord drive") + row7(5, "Up next · Coffee jazz") + row7(0, "Up next · Cabin tour"));
   ambFilm(dev, VE("morphe_enhanced_ambient_mode_smoothing"));
   const sec = x => Math.max(0, Number(x) || 0), wait = x => Math.max(sec(x) * 1000, 200);
-  // one scroll: touch at 500, drag 650 to 1400, a short fling to 1900; then the longer of the two waits, the light's return, a rest
-  const END = 1900, half = END + wait(Math.max(sec(v), sec(other))) + 1600 + 700, C = half * 2, now = document.timeline.currentTime ?? performance.now(); // the frame's time: both phones get the same
-  // the same moment of the story when its length changes with the slider (the first phone drawn sets the clock)
-  if (ambDim.half !== half) { const e = ambDim.half ? (now - ambDim.t0) % (ambDim.half * 2) : 0; ambDim.t0 = now - (e % C); ambDim.half = half; }
-  const o = { duration: C, iterations: Infinity, delay: -((now - ambDim.t0) % C) }, at2 = (t, h) => (t + h * half) / C;
-  const run = (el, frames) => el.animate(frames.sort((a, b) => a.offset - b.offset), o);
-  const ease = "cubic-bezier(.3,0,.3,1)", coast = "cubic-bezier(.1,.6,.3,1)";
-  // the page: up by 46px under the finger and 12 more on the fling, then back down the same way
-  const y = [0, -46, -58, -12], page = (px, t, h, easing = "linear") => ({ offset: at2(t, h), transform: `translateY(${px}px)`, clipPath: `inset(${-px}px 0 0 0)`, easing });
-  run(cn, [page(y[0], 0, 0), page(y[0], 650, 0, ease), page(y[1], 1400, 0, coast), page(y[2], END, 0), page(y[2], 650, 1, ease), page(y[3], 1400, 1, coast), page(y[0], END, 1), page(y[0], half, 1)]);
-  const tall = (px, t, h, easing = "linear") => ({ offset: at2(t, h), height: px + "px", easing });
-  run(pl, [tall(44, 0, 0), tall(44, 650, 0, ease), tall(28, 1400, 0), tall(28, 650, 1), tall(28, 846, 1, ease), tall(40, 1400, 1, coast), tall(44, END, 1), tall(44, half, 1)]);
+  // the round: the finger down at 200, the drag 350 to 1100, a short fling to 1600; then the longer of the two
+  // waits, the light's return, a rest, and the page fading back to its top
+  const END = 1600, C = END + wait(Math.max(sec(v), sec(other))) + 1600 + 900 + 600;
+  const now = document.timeline.currentTime ?? performance.now(), key = [sec(v), sec(other)].sort((a, b) => a - b).join();
+  if (ambDim.key !== key) { ambDim.key = key; ambDim.t0 = now; } // a new value: from the start (both phones drawn in this frame share it)
+  const o = { duration: C, iterations: Infinity, delay: -((now - ambDim.t0) % C) }, at = t => Math.min(1, t / C);
+  const run = (el, frames) => el.animate(frames, o);
+  const ease = "cubic-bezier(.3,0,.3,1)", coast = "cubic-bezier(.1,.6,.3,1)", R0 = C - 600, R1 = C - 350, R2 = C - 100;
+  // the page: up 46 px under the finger and 12 more on the fling; it fades out, goes back to its top and fades in
+  const page = (px, t, op = 1, easing = "linear") => ({ offset: at(t), transform: `translateY(${px}px)`, clipPath: `inset(${-px}px 0 0 0)`, opacity: op, easing });
+  run(cn, [page(0, 0), page(0, 350, 1, ease), page(-46, 1100, 1, coast), page(-58, END), page(-58, R0), page(-58, R1, 0), page(0, R1 + 1, 0), page(0, R2, 1), page(0, C)]);
+  const tall = (px, t, easing = "linear") => ({ offset: at(t), height: px + "px", easing });
+  run(pl, [tall(44, 0), tall(44, 350, ease), tall(28, 1100), tall(28, R1), tall(44, R2), tall(44, C)]);
   // the light: dimmed by the touch (by the scroll with 0), kept dim for the wait after the scroll's end, back in 1.6 s
-  const R = .8, dim = sec(v) ? 500 : 650, back = END + wait(v), op = (x, t, h) => ({ offset: at2(t, h), opacity: x });
+  const R = .8, dim = sec(v) ? 200 : 350, back = END + wait(v), op = (x, t) => ({ offset: at(t), opacity: x });
   lit.style.transition = "none"; lit.dataset.wait7 = sec(v); // (the phones differ only in their timing: said in the markup too)
-  run(lit, [0, 1].flatMap(h => [op(R, 0, h), op(R, dim, h), op(R * .25, dim + 180, h), op(R * .25, back, h), op(R, back + 1600, h), op(R, half, h)]));
-  // the finger: down at the bottom and up the page, then down at the top and back down the page
-  const fy = [H * .82, H * .38], fing = (yy, x, t, h, easing = "linear") => ({ offset: at2(t, h), translate: `${W * .55}px ${yy}px`, opacity: x, easing });
+  run(lit, [op(R, 0), op(R, dim), op(R * .25, dim + 180), op(R * .25, back), op(R, back + 1600), op(R, C)]);
+  // the finger: down near the bottom, up the page, then lifted
+  const fy = [H * .82, H * .38], fing = (yy, x, t, easing = "linear") => ({ offset: at(t), translate: `${W * .55}px ${yy}px`, opacity: x, easing });
   f.classList.add("hold"); f.style.left = f.style.top = "0px"; f.style.transition = "none";
-  run(f, [0, 1].flatMap(h => [fing(fy[h], 0, 0, h), fing(fy[h], 0, 300, h), fing(fy[h], 1, 450, h), fing(fy[h], 1, 650, h, ease), fing(fy[1 - h], 1, 1400, h), fing(fy[1 - h], 0, 1520, h), fing(fy[1 - h], 0, half, h)]));
+  run(f, [fing(fy[0], 0, 0), fing(fy[0], 1, 150), fing(fy[0], 1, 350, ease), fing(fy[1], 1, 1100), fing(fy[1], 0, 1220), fing(fy[1], 0, C)]);
   return "";
 });
 // Ambient mode in fullscreen (Max, Nov 28: check it against Morphe's code). AmbientModePatch.getFullScreenBackgroundColor:

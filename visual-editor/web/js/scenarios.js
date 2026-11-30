@@ -689,8 +689,8 @@ function entriesFor(k) {
   const v = (p.entryVariants || []).find(x => evalRule(x.when, () => null));
   const ents = v ? v.entries : (p.entries || []);
   // choices that are all "N seconds" read "Ns"; the unit moves to the title (unitOf)
-  return unitOf(k) ? ents.map(e => ({ ...e, label: e.label.replace(/\s*seconds?$/, "s") })) : ents;
-}
+  return (unitOf(k) ? ents.map(e => ({ ...e, label: e.label.replace(/\s*seconds?$/, "s") })) : ents).map(e => /^Device default\b/.test(e.label) ? { ...e, label: e.label.replace(/^Device default/, "Default") } : e);
+} // "Device default (160)" reads "Default (160)" (Max, Nov 30, Volume steps: Morphe adds the device's own number of levels)
 function versionDefault(k) { const d = PREF[k].versionDefault; return d ? (evalRule(d.when, () => null) ? d.then : d.else) : undefined; }
 function applyVersion() {
   for (const k in PREF) {

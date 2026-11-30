@@ -120,6 +120,8 @@ $("app").addEventListener("wheel", e => {
   const x = ts.find(([, ax]) => ax === "x");
   if (x) { x[0].scrollLeft += e.deltaY; e.preventDefault(); }
 }, { passive: false });
+// the list editor's + comes up once there is something to add (list.css .ladd.has)
+$("list").addEventListener("input", e => { const inp = e.target.closest && e.target.closest("[data-lin]"); if (inp) inp.closest(".ladd")?.classList.toggle("has", !!inp.value.trim()); });
 $("list").addEventListener("keydown", e => {
   const row = e.target.closest("[data-row]"); if (!row || e.target !== row) return;
   if (e.key === "Enter") { select(row.dataset.row, "list"); e.preventDefault(); }
@@ -191,7 +193,9 @@ $("list").addEventListener("click", e => {
   }
   const rp = e.target.closest("[data-replay]");
   const sw = e.target.closest("[data-sw]");
-  if (sw) { const k = sw.dataset.sw; if (A[k]) { touchSel(k); toggle(k); } else { select(k); toggle(k); } return; }
+  if (sw) { const k = sw.dataset.sw, own = inlineSwOf(k);
+    if (own) { touchSel(own); toggle(k); return; } // Downloads among the You menu filter's toggles: that card's picture shows it
+    if (A[k]) { touchSel(k); toggle(k); } else { select(k); toggle(k); } return; }
   const opt = e.target.closest("button.opt[data-set]");
   if (opt) { ensureMod(); const k = opt.dataset.set; touchSel(k); const before = state[k]; optSnap(opt); setPref(k, coerce(k, opt.dataset.val)); afterChange(k, before); optGlide(); }
 });
