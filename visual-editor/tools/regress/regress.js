@@ -1785,6 +1785,41 @@ const CHECKS = [
     },
   },
   {
+    name: "scrolling-any-page-never-changes-the-glass",
+    report: "Nov 30 (Max, phone): scrolling search results flashes text again, and the same text and control flash shows on other pages of the redesign: a lens put on or taken off as parts scroll in or out, or as the top bar slides back, drops their words for a frame",
+    async run() {
+      const { p, ctx } = await open("app/index.html", { viewport: { width: 412, height: 915 }, touch: true });
+      await p.evaluate(() => { uiPick("glass"); setGlassForce(2); }); await sleep(900);
+      const scroll = () => p.evaluate(async () => {
+        const sc = $("scroller"), f = () => new Promise(r => requestAnimationFrame(r)), seen = [];
+        const ids = new WeakMap(); let nid = 0; const id = e => { if (!ids.has(e)) ids.set(e, ++nid); return ids.get(e); };
+        const name = e => String(e.className || e.tagName).split(" ")[0] + "#" + id(e) + ":" + (e.firstChild && e.firstChild.textContent || "").replace(/\s+/g, " ").trim().slice(0, 12);
+        const key = () => [...lensOn].map(name).sort().join("|");
+        const room = sc.scrollHeight - sc.clientHeight; let prev = key(), on = true, deals = 0;
+        const real = liquidSync; window.liquidSync = (...a) => { deals++; return real(...a); };
+        (async () => { while (on) { const k = key(); if (k !== prev) { seen.push(`[${prev}] -> [${k}] at ${Math.round(sc.scrollTop)}`); prev = k; } await f(); } })();
+        // down and back up again, the top bar sliding away and back (barFollow follows the scroll events)
+        for (const [a, c] of [[0, room], [room, 0]]) { for (let i = 1; i <= 30; i++) { sc.scrollTop = a + (c - a) * i / 30; await f(); } await new Promise(r => setTimeout(r, 700)); }
+        on = false; window.liquidSync = real; return { room, seen, deals };
+      });
+      const bad = [];
+      await p.evaluate(() => setSearch(true)); await sleep(600);
+      await p.evaluate(() => { const q = $("q"); q.value = "button"; q.dispatchEvent(new Event("input", { bubbles: true })); q.blur(); }); await sleep(1200);
+      const s = await scroll();
+      if (s.room < 1000) bad.push(`setup: search results do not scroll (${s.room})`);
+      if (s.deals > 2) bad.push(`search results: the glass was dealt ${s.deals} times during one scroll (a class written at every frame)`);
+      if (s.seen.length) bad.push(`search results: ${s.seen[0]}`);
+      await p.evaluate(() => setSearch(false)); await sleep(800);
+      for (const id of await p.evaluate(() => GROUPS.flatMap(g => g.tabs.map(t => t[0])))) {
+        await p.evaluate(id => { setPicker(false); quickSection(id); }, id); await sleep(800);
+        await p.waitForFunction(() => !document.querySelector(".gliding, .inkc")); await sleep(600); // the tab change itself is over
+        const r = await scroll(); if (r.seen.length) bad.push(`${id}: ${r.seen[0]}`);
+      }
+      ok(!bad.length, `the glass changed while scrolling (${bad.length} pages): ${bad.slice(0, 5).join("; ")}`);
+      await ctx.close();
+    },
+  },
+  {
     name: "main-menu-has-no-title-and-no-rule-under-its-bar",
     report: "Nov 30: remove the light grey line between the main menu's top bar and the cards (it lingered when the top two cards opened), and the Visual settings title",
     async run() {
