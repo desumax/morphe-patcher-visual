@@ -28,6 +28,7 @@ const duo7 = (left, right, sides = [[false, "Off"], [true, "On"]]) => `<div clas
 // cut away (preview.css .crop7). Turned on its side the phone is whole again, the cut sliding away
 // with the turn. Message pills stay in the part that is shown (devBand, keepPillIn, pillOffText).
 // The stories are listed here, by setting, not at each story: one list, one place to add or take out.
+// Never a story that swipes whole Shorts (.sv7): the swipe is the story, top to bottom (Max, Nov 30).
 // Not for stories that turn the phone with turn() / turnTo() (their slot is sized for the whole phone);
 // rotate() is fine.
 const CROP_CUT = 44, CROP_FADE = 12; // the same lengths as --cut7 and --fade7 in preview.css
@@ -49,8 +50,8 @@ const CROP7 = {};
   + "fix_status_bar_layout spoof_app_version theme_color_change_foreground custom_filter bypass_ambient_mode_restrictions "
   + "enhanced_ambient_mode_dim_while_scrolling fix_transcript minimal_comments_button sanitize_comments_highlighted_search_links "
   + "hide_shorts_channel hide_shorts_history hide_shorts_notifications hide_shorts_search hide_shorts_subscriptions "
-  + "hide_shorts_live_preview shorts_disable_background_playback shorts_remember_playback_speed "
-  + "skip_live_shorts autoplay_control disable_playlist_autoplay do_not_remember_loop_video "
+  + "hide_shorts_live_preview shorts_disable_background_playback "
+  + "autoplay_control disable_playlist_autoplay do_not_remember_loop_video "
   + "seek_notification_media_prev_next force_original_audio remember_live_stream_position video_delay_bluetooth_only "
   + "disable_playback_speed_music shorts_quality_default_mobile shorts_quality_default_wifi remember_playback_speed_last_selected "
   + "remember_video_quality_last_selected remember_shorts_quality_last_selected vot_enabled dearrow_connection_toast "
@@ -895,10 +896,11 @@ scen("sponsorblock", "sb_toast_on_skip", (box, on) => {
 scen("sponsorblock", "sb_auto_hide_skip_button", (box, on) => {
   box.innerHTML = device("land", `${miniVideo(2)}<div class="sk" style="position:absolute;right:8px;bottom:22px;font-size:9px;background:rgba(0,0,0,.75);border:1px solid #666;border-radius:9px;padding:2px 7px;transition:opacity .4s">Skip sponsor ▸</div>`);
   const sk = box.querySelector(".sk");
-  // Morphe hides it after the set time (FOUR_SECONDS by default): it stays up a while on both phones first
-  at(0, KEEP); if (on) at(2800, () => { sk.style.opacity = "0"; });
+  // it stays 1 s, then fades and the loop begins again (Max, Nov 30: 4.5 s was far too long)
+  at(0, KEEP); if (on) at(1000 / scStretch, () => { sk.style.opacity = "0"; });
   return "";
 });
+SCN_HOLD.morphe_sb_auto_hide_skip_button = 1500; // a short round: the button is back about 1 s after it fades
 
 // ------------------------------------------------------------------ fullscreen gestures (scenarios)
 const gestureScen = (key, orient, from, to, label, result) => (turnsPhone(result) && SCN_TURNS.add("morphe_" + key), scen("fullscreen", key, (box, disabled) => {

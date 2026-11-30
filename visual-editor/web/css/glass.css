@@ -191,8 +191,11 @@ html:not(.touchwait) .theme-glass .group > .row:active, html:not(.touchwait) .th
 .lenscopy { -webkit-text-fill-color: currentColor !important; position: absolute !important; margin: 0 !important; z-index: 3; pointer-events: none; transition: none !important; animation: none !important; background: transparent !important; border-color: transparent !important; box-shadow: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
 .lenscopy *, .lenscopy *::before, .lenscopy *::after { -webkit-text-fill-color: currentColor !important; transition: none !important; animation: none !important; background: transparent !important; border-color: transparent !important; box-shadow: none !important; outline: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
 .lenscopy::before, .lenscopy::after { visibility: hidden !important; }
-.lensing, .lensing *:not(glide-layer):not(glide-layer *) { -webkit-text-fill-color: transparent !important; } /* hidden, while its colour still eases for the copy to follow */
-.lensing svg, .lensing img { opacity: 0 !important; }
+/* only the items under the moving glass (lensOver marks them .lensin, layout.js) swap to the copy: the others,
+   in the control and in the copy, stay as they are (Max, Nov 30: the next and previous tabs changed too) */
+.lensing > .lensin, .lensing > .lensin * { -webkit-text-fill-color: transparent !important; } /* hidden, while its colour still eases for the copy to follow */
+.lensing > .lensin svg, .lensing > .lensin img { opacity: 0 !important; }
+.lenscopy > :not(.lensin) { visibility: hidden !important; }
 /* a wheel: its own numbers hide while its copy (.wmag, the whole drum, painted by wheelPaint) bends */
 .wmag { display: none; }
 .theme-glass .wheel.wbend > .wmag { display: block; font-weight: inherit; position: absolute; inset: 0; pointer-events: none; z-index: 2; }

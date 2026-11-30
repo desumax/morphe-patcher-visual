@@ -233,7 +233,8 @@ function lensInstance(el, map) {
   return { id, S: map.S, place(x, y) { img.setAttribute("x", x.toFixed(2)); img.setAttribute("y", y.toFixed(2)); }, set(k) { disp.setAttribute("scale", (map.S * Math.max(0, k)).toFixed(2)); }, remove() { el.style.filter = ""; f.remove(); } };
 }
 // lenses that bend only in motion run from Light glass up (a phone that quietly dropped a level keeps them)
-const LENS_MOTION = { band: 8, amount: 3 }; // the motion lens: a band of 8 px at the glass edge, words moved by at most 3 px
+const LENS_MOTION = { band: 9, amount: 4.5 }; // the motion lens: a band of 9 px at the glass edge, words moved by at most 4.5 px (1.5 times the first, Max, Nov 30: "more intense"; twice melted the words)
+const LENS_WHEEL = { band: 8, amount: 3 }; // the wheel keeps the first strength: its band is small and a stronger bend made the numbers unreadable
 const motionLensOK = () => theme === "glass" && +($("phone").dataset.gt || 0) >= 1;
 // A text-only copy of a control laid exactly over it (its sibling, same classes, so every rule still matches), with
 // every fill, border and shadow cleared: only words and icons. The control's own words are hidden (.lensing) while
@@ -263,6 +264,20 @@ function lensTint(c) {
   // the fill glides (Max, Nov 30: Fullscreen to Player menu left the copy of the row standing over the preview)
   if (box) { const b = box.getBoundingClientRect(), r = c.getBoundingClientRect(), k = b.width / (box.offsetWidth || 1) || 1;
     if (Math.abs(b.left - r.left) > .25 || Math.abs(b.top - r.top) > .25) { c.style.left = (parseFloat(c.style.left) + (b.left - r.left) / k) + "px"; c.style.top = (parseFloat(c.style.top) + (b.top - r.top) / k) + "px"; } }
+}
+// the control's items (tabs, pills, a toggle's two words) and their twins in the copy, with their places in the
+// control's own coordinates (those of the glide), for lensOver to mark the ones under the glass each frame
+function lensItems(box, copy) {
+  const own = e => e.tagName !== "GLIDE-LAYER" && !e.classList.contains("glayer"), a = [...box.children].filter(own), b = [...copy.children];
+  if (a.length !== b.length) return [];
+  const br = box.getBoundingClientRect(), k = br.width / (box.offsetWidth || 1) || 1;
+  return a.map((el, i) => { const r = el.getBoundingClientRect(); return { el, twin: b[i], x: (r.left - br.left) / k + box.scrollLeft, y: (r.top - br.top) / k + box.scrollTop, w: r.width / k, h: r.height / k, on: false }; });
+}
+function lensOver(items, x, y, w, h) {
+  for (const q of items) {
+    const on = q.x < x + w && q.x + q.w > x && q.y < y + h && q.y + q.h > y;
+    if (on !== q.on) { q.on = on; q.el.classList.toggle("lensin", on); q.twin.classList.toggle("lensin", on); }
+  }
 }
 let lensOn = new Set(), lensRaf = 0;
 function lensClear(e) { e.style.backdropFilter = ""; e.style.webkitBackdropFilter = ""; e.style.removeProperty("--lens7"); }

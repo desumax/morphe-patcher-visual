@@ -1130,6 +1130,12 @@ function rowTitle(k) {
   const pw = DIRECT_PARENT[k] && compactWord(DIRECT_PARENT[k]); if (pw) return dropWord(shownTitle(k), pw);
   const w = compactWord(k); return w ? withWord(shownTitle(k), w) : shownTitle(k);
 }
+// A list sub-option with no title of its own (its switch's card names it, "Comments carousel filter"): its
+// Reset sits under that switch's Off / On toggle instead of on a row of its own, sliding in while the
+// toggle rises to keep the pair centred, in step with the drop-down, only while the switch is on and its
+// drop-down open (Max, Nov 30; .sreset in list.css, every such card)
+const soleList = par => PREF[par] && PREF[par].type === "boolean" ? (KIDS[par] || []).find(x => isListBox(x) && DIRECT_PARENT[x] === par && !rowTitle(x)) : undefined;
+const lresetHTML = (k, dis) => { const same = String(V(k) ?? "") === String(defaults[k] ?? ""); return `<button class="resetbtn lreset" data-lreset="${k}" ${same || dis ? "disabled" : ""} title="Restore the default list" aria-label="Restore the default list">${I("reset")}Reset</button>`; };
 function rowHTML(k, live) {
   const p = PREF[k]; const a = A[k];
   const dis = !parentsOk(k);
@@ -1155,8 +1161,11 @@ function rowHTML(k, live) {
   // setting unlocks, the lock breaks and the cover opens from the middle to both ends (unlockFx)
   if (dis) { if (right) right = withLock(right); else if (ctl) ctl = withLock(ctl); }
   let lreset = "";
-  if (!info && isListBox(k)) { const same = String(V(k) ?? "") === String(defaults[k] ?? ""); right = ""; lreset = `<button class="resetbtn lreset" data-lreset="${k}" ${same || dis ? "disabled" : ""} title="Restore the default list" aria-label="Restore the default list">${I("reset")}Reset</button>`; }
+  const sole = !info && isListBox(k) && DIRECT_PARENT[k] && soleList(DIRECT_PARENT[k]) === k;
+  if (!info && isListBox(k)) { right = ""; if (!sole) lreset = lresetHTML(k, dis); }
+  const lk = right && soleList(k); if (lk) right += `<div class="sreset"><div>${lresetHTML(lk, !parentsOk(lk))}</div></div>`;
   const cls = ["row", live ? "live" : "fallback"];
+  if (sole) cls.push("lsole");
   if (selected === k) cls.push("sel");
   if (dis) cls.push("dis");
   if (PARENT_OF[k]) { if (peeking(k)) cls.push("peek"); else if (!kidVisible(k)) cls.push("hide"); }
@@ -1874,6 +1883,9 @@ function glideRun(box, f, t, o) {
     const sp = cs.map((q, j) => j ? Math.hypot(q[0] - cs[j - 1][0], q[1] - cs[j - 1][1]) : 0), top = Math.max(1, ...sp);
     const copy = lensCopy = lensCopyOf(box), inst = lensInstance(copy, lensMap(t.w, t.h, Math.min(o.radius ?? 999, t.w / 2, t.h / 2), LENS_MOTION));
     box.classList.add("lensing");
+    // only the items the glass passes over go through the lens (their words hidden in the control, shown in the
+    // copy); the others stay the control's own (Max, Nov 30: the next and previous tabs were touched too)
+    const items = lensItems(box, copy);
     let k = 0, raf = 0, peaked = false;
     const step = () => {
       const a = anims[0], ct = a && a.currentTime; if (ct == null || !copy.isConnected) return;
@@ -1887,10 +1899,10 @@ function glideRun(box, f, t, o) {
       // last frame (filtered words are drawn a shade differently, and swapping them as the colour landed showed
       // as a jump in the resting toggle)
       if (peaked && k < .05) { lensEnd(); return; }
-      inst.place(x - t.w / 2, y - t.h / 2); inst.set(k); lensTint(copy); raf = requestAnimationFrame(step);
+      inst.place(x - t.w / 2, y - t.h / 2); inst.set(k); lensTint(copy); lensOver(items, x - t.w / 2, y - t.h / 2, t.w, t.h); raf = requestAnimationFrame(step);
     };
     step();
-    lensEnd = () => { cancelAnimationFrame(raf); inst.remove(); copy.remove(); box.classList.remove("lensing"); lensEnd = null; };
+    lensEnd = () => { cancelAnimationFrame(raf); inst.remove(); copy.remove(); box.classList.remove("lensing"); items.forEach(q => q.el.classList.remove("lensin")); lensEnd = null; };
   }
   // the landing (GLIDE_LAND): it starts once the colour covers its resting place for good, and no earlier
   // than GLIDE_LAND ms before the end. Its first third brings the copy in under the still opaque colour (only

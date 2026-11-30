@@ -2901,7 +2901,7 @@ const CHECKS = [
   },
   {
     name: "glass-lens-bends-only-while-moving",
-    report: "Nov 29 (14:01, 15:14, 17:11): Glass words never warped; then the toggles' edges looked jagged with the words doubled, tabs looked unchanged, and the wheel's numbers stayed bent at rest",
+    report: "Nov 29 (14:01, 15:14, 17:11), Nov 30: Glass words never warped; then jagged edges, doubled words, unchanged tabs and a wheel bent at rest; then the lens also touched tabs the glide never reached",
     async run() {
       const { p, ctx } = await open();
       // Light glass: the level a phone may quietly drop to still has these lenses
@@ -2932,9 +2932,10 @@ const CHECKS = [
         const row = [...document.querySelectorAll(".tabs7")].find(e => e.offsetWidth && !e.classList.contains("lenscopy"));
         if (row) {
           row.scrollIntoView({ block: "center" }); await wait(500); const ts = [...row.querySelectorAll(".tab7")], cur = ts.findIndex(e => e.getAttribute("aria-selected") === "true");
-          ts[(cur + 1) % ts.length].click(); let tabOff = 0, tabSeen = 0, tabPeak = 0;
-          for (let i = 0; i < 14; i++) { await wait(35); const c = document.querySelector(".tabs7.lenscopy"); if (!c) continue; tabSeen++; tabPeak = Math.max(tabPeak, scaleOf(c)); const o = c.previousElementSibling; const A = o.querySelectorAll(".tab7"), B = c.querySelectorAll(".tab7"); A.forEach((e, k) => { if (B[k]) tabOff = Math.max(tabOff, Math.abs(e.getBoundingClientRect().left - B[k].getBoundingClientRect().left)); }); }
-          Object.assign(out, { tabSeen, tabOff, tabPeak });
+          const nx = (cur + 1) % ts.length, far = ts.map((e, i) => i).filter(i => i !== cur && i !== nx && Math.abs(i - cur) > 1 && Math.abs(i - nx) > 1).map(i => ts[i].dataset.tab || ts[i].textContent);
+          ts[nx].click(); let tabOff = 0, tabSeen = 0, tabPeak = 0, farHit = 0;
+          for (let i = 0; i < 14; i++) { await wait(35); const c = document.querySelector(".tabs7.lenscopy"); if (!c) continue; tabSeen++; tabPeak = Math.max(tabPeak, scaleOf(c)); const o = c.previousElementSibling; o.querySelectorAll(":scope > .tab7").forEach(e => { const tx = e.querySelector(".tx") || e; if (far.includes(e.dataset.tab || e.textContent) && getComputedStyle(tx).webkitTextFillColor === "rgba(0, 0, 0, 0)") farHit++; }); /* its own words hidden: drawn by the copy, through the filter */ const A = o.querySelectorAll(".tab7"), B = c.querySelectorAll(".tab7"); A.forEach((e, k) => { if (B[k]) tabOff = Math.max(tabOff, Math.abs(e.getBoundingClientRect().left - B[k].getBoundingClientRect().left)); }); }
+          Object.assign(out, { tabSeen, tabOff, tabPeak, farHit, farN: far.length });
         }
         // the wheel: crisp at rest, bent only while it turns
         const w = [...document.querySelectorAll("#list .wheel")].find(e => e.offsetWidth && !e.classList.contains("off"));
@@ -2952,7 +2953,7 @@ const CHECKS = [
       ok(r.doubled === 0, `the toggle's own words showed under the bent copy (${r.doubled} samples)`);
       ok(r.drift < 1, `the copy's words sat ${r.drift.toFixed(1)} px off the toggle's words`);
       ok(!r.afterCopy && !r.afterLensing, "the lens stayed after the toggle settled");
-      if (r.tabSeen !== undefined) { ok(r.tabSeen >= 3 && r.tabPeak > 1, `the tabs did not bend while the fill moved (${r.tabSeen} samples, peak ${r.tabPeak})`); ok(r.tabOff < 1, `the tab copy sat ${r.tabOff.toFixed(1)} px off the tabs`); }
+      if (r.tabSeen !== undefined) { ok(r.tabSeen >= 3 && r.tabPeak > 1, `the tabs did not bend while the fill moved (${r.tabSeen} samples, peak ${r.tabPeak})`); ok(r.tabOff < 1, `the tab copy sat ${r.tabOff.toFixed(1)} px off the tabs`); ok(r.farN > 0, "setup: no tab away from the glide"); ok(!r.farHit, `tabs away from the glide went through the lens (${r.farHit} samples)`); }
       if (r.wRest !== undefined) { ok(!r.wRest, "the wheel is bent at rest"); ok(r.wBent >= 4, `the wheel did not bend while turning (${r.wBent} frames)`); ok(!r.wAfter, "the wheel stayed bent after it stopped"); }
       await ctx.close();
     },
@@ -3046,7 +3047,7 @@ const CHECKS = [
   },
   {
     name: "stories-fixed-nov29-eve",
-    report: "Nov 29 (17:11): Double-tap chapter skip lost its two taps, Auto hide skip button hid at once, Skip live Shorts moved on as slowly as a finger, Autoplay in background was incomplete, Push notifications ran off the phone",
+    report: "Nov 29 (17:11), Nov 30: Double-tap chapter skip lost its two taps, Auto hide skip button hid at once (then stayed 4.5 s, Max wants 1 s and the loop), Skip live Shorts moved on as slowly as a finger, Autoplay in background was incomplete, Push notifications ran off the phone",
     async run() {
       const { p, ctx, errors } = await open();
       const r = await p.evaluate(async () => {
@@ -3062,7 +3063,8 @@ const CHECKS = [
         await play("morphe_sb_auto_hide_skip_button");
         const t0 = performance.now(); let gone = null, offGone = false;
         for (let i = 0; i < 50 && gone == null; i++) { await wait(150); const sk = [...document.querySelectorAll("#canvas .sk")]; if (sk.length === 2) { if (+getComputedStyle(sk[1]).opacity < .5) gone = performance.now() - t0; if (+getComputedStyle(sk[0]).opacity < .5) offGone = true; } }
-        out.skipShown = gone; out.offGone = offGone;
+        let back = null; for (let i = 0; i < 30 && gone != null && back == null; i++) { await wait(100); const sk = [...document.querySelectorAll("#canvas .sk")]; if (sk.length === 2 && +getComputedStyle(sk[1]).opacity > .9) back = performance.now() - t0; }
+        out.skipShown = gone; out.offGone = offGone; out.skipBack = back;
         // the automatic move to the next Short takes half the finger's swipe
         await play("morphe_skip_live_shorts"); await wait(200);
         const durs = new Set(); const o2 = new MutationObserver(ms => ms.forEach(m => { const t = m.target.style.transition.match(/transform (\d+)ms/); if (t) durs.add(+t[1]); }));
@@ -3079,7 +3081,8 @@ const CHECKS = [
         return out;
       });
       ok(r.taps >= 2, `the chapter skip's fingers did not both tap twice (${r.taps} of 2)`);
-      ok(r.skipShown != null && r.skipShown > 2000, `the On phone's Skip button hid after ${r.skipShown == null ? "never" : Math.round(r.skipShown) + " ms"} (it should stay over 2 s)`);
+      ok(r.skipShown != null && r.skipShown > 800 && r.skipShown < 1700, `the On phone's Skip button hid after ${r.skipShown == null ? "never" : Math.round(r.skipShown) + " ms"} (Max, Nov 30: it stays 1 s, then the loop begins)`);
+      ok(r.skipBack != null && r.skipBack - r.skipShown < 2000, `the Skip button's next round came ${r.skipBack == null ? "never" : Math.round(r.skipBack - r.skipShown) + " ms"} after it hid`);
       ok(!r.offGone, "the Off phone's Skip button hid");
       ok(r.shortDurs.length >= 2 && r.shortDurs[0] * 2 <= r.shortDurs[r.shortDurs.length - 1] + 1, `the automatic move is not twice as fast as the finger's swipe: ${r.shortDurs.join(", ")} ms`);
       ok(r.apNames >= 3, `Autoplay in background On did not move through the next Shorts (${r.apNames} names)`);
@@ -3100,6 +3103,73 @@ const CHECKS = [
         if (/\b(at|later|dT|setTimeout|fingerTo|tapF)\(\d*[^)]*\)\s*=>|\);\s*(at|later|dT|fingerTo|tapF)\(/.test(tail) && /=> \{[^}]*\}\);/.test(tail)) bad.push(`${f}:${i + 1}`);
       });
       ok(!bad.length, `code after a // comment never runs: ${bad.join(", ")}`);
+    },
+  },
+  {
+    name: "every-story-keeps-its-parts-clear-of-the-fade",
+    report: "Nov 29 (17:11), Nov 30: Push notifications sat in a half phone's faded end; Max asked for a check that covers every story made later, and Skip live Shorts was cropped though its swipe runs top to bottom",
+    async run() {
+      const { p, ctx } = await open();
+      const r = await p.evaluate(async () => {
+        const wait = ms => new Promise(r => setTimeout(r, ms)), bad = new Set(), swiped = [];
+        setPicker(false); quickSection("feed"); await wait(300);
+        // every story drawn as a half phone (all of them come from CROP7), so one added later is checked
+        // without being listed here
+        for (const k of Object.keys(SCN).filter(k => PREF[k] && CROP7[k])) {
+          stopScenario(); pairMemo = null; playScenario(k);
+          for (const t of [450, 1100, 1900]) {
+            await wait(t === 450 ? 450 : t === 1100 ? 650 : 800);
+            for (const d of document.querySelectorAll("#canvas .dev.crop7.port")) {
+              if (d.querySelector(".sv7") && !swiped.includes(k)) swiped.push(k); // a whole Short swiping: never a half phone
+              const b = d.getBoundingClientRect(), kk = b.height / (d.offsetHeight || 1), H = d.clientHeight, cut = +d.dataset.cut || CROP_CUT, top = d.classList.contains("ctop7");
+              const edge = top ? b.top + (H - cut - CROP_FADE + d.clientTop) * kk : b.top + (cut + CROP_FADE + d.clientTop) * kk;
+              for (const e of d.querySelectorAll(".tgt7:not(.gone7), .new7, .pd7, .show7")) {
+                const q = e.getBoundingClientRect(); if (q.height < 2 || q.width < 2 || getComputedStyle(e).visibility === "hidden") continue;
+                const over = top ? q.bottom - Math.max(edge, q.top) : Math.min(edge, q.bottom) - q.top;
+                if (over > 2) bad.add(`${k} (${over.toFixed(0)} px)`);
+              }
+            }
+          }
+        }
+        stopScenario(); return { bad: [...bad], swiped };
+      });
+      ok(!r.bad.length, `a shown part reaches into a half phone's faded end: ${r.bad.join(", ")}`);
+      ok(!r.swiped.length, `a story that swipes whole Shorts is drawn as a half phone: ${r.swiped.join(", ")}`);
+      await ctx.close();
+    },
+  },
+  {
+    name: "sole-list-reset-sits-under-the-toggle",
+    report: "Nov 30: Comments carousel filter's Reset took a row of its own in the drop-down; Max wants it under the Off / On toggle, sliding in with the drop-down while the toggle rises, on every such card",
+    async run() {
+      const { p, ctx } = await open();
+      const r = await p.evaluate(async () => {
+        const wait = ms => new Promise(r => setTimeout(r, ms)), out = { cards: [] };
+        setPicker(false);
+        for (const par of ["morphe_hide_comments_carousel", "morphe_hide_feed_flyout_menu", "morphe_hide_account_menu"].filter(k => PREF[k])) {
+          setPref(par, true); commit(); goToSetting(par); await wait(1300);
+          const q = s => document.querySelector(`[data-row="${par}"] ${s}`), kids = () => document.querySelector(`[data-kids-of="${par}"]`);
+          if (q(".kidbtn") && q(".kidbtn").getAttribute("aria-expanded") !== "true") { q(".kidbtn").click(); await wait(600); }
+          const c = { par, under: !!q(".side > .sreset .lreset"), ownRow: !!kids()?.querySelector(".lreset, .ttlrow") };
+          const t0 = q(".lt7").getBoundingClientRect().top; c.open = Math.round(q(".sreset").getBoundingClientRect().height);
+          q(".kidbtn").click(); const mid = []; for (let i = 0; i < 5; i++) { await wait(45); mid.push([q(".sreset").getBoundingClientRect().height, kids().getBoundingClientRect().height]); }
+          await wait(400); c.closed = Math.round(q(".sreset").getBoundingClientRect().height); c.rise = Math.round(q(".lt7").getBoundingClientRect().top - t0);
+          c.together = mid.filter(([a, b]) => a > 1 && a < c.open - 1 && b > 1).length; // both part way at the same moments: one clock
+          q(".kidbtn").click(); await wait(600); setPref(par, false); commit(); await wait(800);
+          const sr = q(".sreset"); c.off = sr ? Math.round(sr.getBoundingClientRect().height) : 0;
+          out.cards.push(c);
+        }
+        return out;
+      });
+      ok(r.cards.length >= 3, `setup: ${r.cards.length} cards`);
+      for (const c of r.cards) {
+        ok(c.under && !c.ownRow, `${c.par}: Reset is not under the toggle (${c.under}) or still has its own row (${c.ownRow})`);
+        ok(c.open > 20 && c.closed < 2, `${c.par}: Reset does not open and close with the drop-down (${c.open} / ${c.closed} px)`);
+        ok(c.rise > 4 && c.rise < 24, `${c.par}: the toggle did not rise to centre the pair (${c.rise} px)`);
+        ok(c.together >= 2, `${c.par}: Reset and the drop-down do not move together (${c.together} shared frames)`);
+        ok(c.off < 2, `${c.par}: Reset shows with the switch off (${c.off} px)`);
+      }
+      await ctx.close();
     },
   },
   {

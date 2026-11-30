@@ -143,6 +143,15 @@ input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer
 .resetbtn.lreset { flex: none; height: 26px; margin: -3px 0; padding: 0 10px 0 7px; background: var(--m-c-highest); }
 .resetbtn.lreset:hover:not(:disabled) { background: var(--m-c-highest); filter: brightness(1.15); }
 .resetbtn.lreset:disabled { background: var(--m-c-highest); }
+/* a sole list's Reset under its switch's toggle (soleList in list.js): closed it takes no room (its margin
+   cancels the column's gap); it opens with the drop-down's own timing (.kids in workbench.css) while the
+   switch is on, and the column, centred in the row, lifts the toggle by half of it */
+.sreset { display: grid; grid-template-rows: 0fr; margin-top: -6px; opacity: 0; transition: grid-template-rows 280ms var(--ease), margin-top 280ms var(--ease), opacity 280ms var(--ease); }
+.sreset > div { min-height: 0; overflow: hidden; display: flex; justify-content: flex-end; }
+.sreset .resetbtn.lreset { margin: 0; }
+.unit:has(> .kids.open > .kin > .row.lsole:not(.dis):not(.hide)) > .row > .side > .sreset { grid-template-rows: 1fr; margin-top: 0; opacity: 1; }
+.lsole .ttl:empty { display: none; }
+.row > .side:has(> .sreset) { margin: -6px 0; } /* the pair may use the row's padding: a short card keeps its height and its toggle rises like the others */
 .lerr { grid-column: 1 / -1; flex-basis: 100%; font-size: calc(11.5px * var(--tx, 1)); color: var(--m-error); }
 .ctl a.opt.linkbtn { display: inline-flex; align-items: center; gap: 6px; color: var(--m-primary, #3ea6ff); text-decoration: none; width: max-content; } .ctl a.opt.linkbtn svg { width: 16px; height: 16px; fill: currentColor; } /* an info row's website (linkFor) */
 .ctl .opt.actbtn { display: inline-flex; align-items: center; gap: 6px; color: var(--m-primary, #3ea6ff); width: max-content; } .ctl .opt.actbtn svg { width: 16px; height: 16px; fill: currentColor; } /* a row that runs something in Morphe (actionFor) */
