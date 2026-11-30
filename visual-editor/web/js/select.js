@@ -270,18 +270,27 @@ function quickSection(id) {
   pickLeaving = true; try { renderAll(); } finally { pickLeaving = false; } // the menu itself is drawn again once it is out of sight
 }
 const menuCovers = () => document.documentElement.classList.contains("menupage");
+const parts0 = () => [$("stage"), $("list")];
+// A switch still waiting for its screen (the 120 ms the old one takes to slide out): a newer one replaces it,
+// so only the last tab tapped is drawn (Max, Nov 30: quick taps between Fullscreen and Seekbar & gestures made
+// the tabs flip back and forth, every queued switch re-marking its own tab as it was drawn).
+let switching = null;
 function switchSection(id, after) {
-  if (id === section) { after && after(); return; }
+  const was = switching; switching = null;
+  if (was) clearTimeout(was.timer);
+  if (id === section && !was) { after && after(); return; } // (back to the screen still shown before a replaced switch: it is drawn again, as its preview was stopped)
   const from = SECTIONS.findIndex(s => s.id === section), to = SECTIONS.findIndex(s => s.id === id);
   // The tabs stay put. The preview and the settings slide out and in together, and the preview
   // frame grows or shrinks smoothly to the new screen's height.
   const content = $("content"); content.style.setProperty("--dir", (to > from ? -24 : 24) + "px");
-  const box = document.querySelector(".stagebox"), parts = [$("stage"), $("list")];
+  const box = document.querySelector(".stagebox"), parts = parts0();
   const shown = el => el && el.offsetParent !== null;
-  const h0 = shown(box) ? box.offsetHeight : 0;
-  parts.forEach(p => { p.classList.remove("swap-in"); p.classList.add("swap-out"); });
+  const h0 = was ? was.h0 : shown(box) ? box.offsetHeight : 0; // (a replaced switch: the frame has not changed yet)
+  if (!was) parts.forEach(p => { p.classList.remove("swap-in"); p.classList.add("swap-out"); });
   stopDemo(); stopScenario();
-  setTimeout(() => {
+  const me = switching = { h0, timer: 0 };
+  me.timer = setTimeout(() => {
+    if (switching !== me) return; switching = null;
     section = id; selected = null; peekKid = null; peekPar = null; trayOpen = false; lastTab[groupOf(id).id] = id;
     $("scroller").scrollTop = 0; renderAll();
     const h1 = shown(box) ? box.offsetHeight : 0;

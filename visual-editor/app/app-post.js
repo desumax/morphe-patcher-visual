@@ -70,7 +70,7 @@ if (INAPP) {
   let menuPage = false;
   const pickerToggle = setPicker;
   const menuTitle = document.createElement("div");
-  menuTitle.className = "menutitle"; menuTitle.textContent = "Visual settings";
+  menuTitle.className = "menutitle"; menuTitle.setAttribute("aria-hidden", "true"); // no title (Max, Nov 30); it stays as the space that keeps Reset order at the right
   $("secPill").before(menuTitle);
   // Reset order (list.js, shown while the menu is open) sits between the title and search
   menuTitle.after($("barOrd"));
@@ -129,6 +129,7 @@ if (INAPP) {
     const done = peek.done, es = getComputedStyle(ed), ps = getComputedStyle(pk), now = [es.transform, es.boxShadow, ps.transform, ps.opacity];
     clearTimeout(peek.timer);
     ed.style.transition = pk.style.transition = "none"; [ed.style.transform, ed.style.boxShadow, pk.style.transform, pk.style.opacity] = now;
+    barParts().forEach(x => { const o = getComputedStyle(x).opacity; x.style.transition = "none"; x.style.opacity = o; });
     void ed.offsetWidth; peek.hurried = true;
     // the rest of the way takes its share of HURRY_MS: a screen that is nearly gone does not leave the
     // menu standing still for the full time before the card grows (the phone: a pause of 5 to 8 frames)
@@ -192,6 +193,11 @@ if (INAPP) {
     // opening: from the Back arrow when it was tapped, else no growth (Back key, swipe: the menu is the page
     // underneath). Closing: the menu doesn't shrink into a button, the screen grows from its card instead.
     pickerToggle(on, on ? (src === undefined ? null : src) : null);
+    // the menu growing out of the Back arrow grows over the screen, which stays drawn under it until the menu
+    // covers it (Max's phone, Nov 30, recorded: the screen went at once, an empty frame, then the menu grew)
+    const pop = on && $("picker")._pop, root = document.documentElement;
+    root.classList.toggle("menupop", !!pop);
+    if (pop) pop.finished.catch(() => {}).then(() => { const now = $("picker")._pop; if (!now || now === pop) root.classList.remove("menupop"); /* (unless a newer pop runs) */ });
     $("app").style.setProperty("--abh", document.querySelector(".appbar").offsetHeight + "px");
     // The top bar's parts that have just appeared fade in: with the screen's growth when there is one (they
     // stood there at full strength while the screen was still unseen), else over a few frames. On Max's phone
@@ -370,9 +376,14 @@ if (INAPP) {
   const canPeek = () => !menuPage && !$("dlg").classList.contains("open") && !($("tut") && $("tut").classList.contains("on")) && !searching;
   const peekW = () => ed.offsetWidth || innerWidth;
   // f: how far the screen has gone (0 = in place, 1 = gone)
+  // the screen's own top bar parts (its icon, Reset, Original / Morphe) leave with the screen: they fade as it
+  // slides away, on the same clock, the way they fade in with its growth (Max, Nov 30: on Back they stood still
+  // for the whole slide and then swapped in one step)
+  const barParts = () => [...document.querySelectorAll(".appbar .secpill, .appbar #btnReset, .appbar .seg")];
   const peekDraw = f => {
     const s = peek.edge === 1 ? -1 : 1, w = peekW();
     peek.f = f;
+    barParts().forEach(x => { if (x._peekBase == null) x._peekBase = +getComputedStyle(x).opacity; x.style.opacity = String(x._peekBase * Math.max(0, 1 - f * 1.4)); }); // (from its own look: a greyed Reset stays greyed)
     ed.style.transform = `translateX(${s * f * w}px)`;
     ed.style.boxShadow = `${-s * 6}px 0 24px rgba(0,0,0,${(.45 * (1 - f * .6)).toFixed(3)})`;
     pk.style.transform = `translateX(${-s * 30 * (1 - f)}%)`;
@@ -394,6 +405,7 @@ if (INAPP) {
     if (closeMenu) pk.classList.remove("open");
     root.classList.remove("peekback");
     ed.style.transition = ed.style.transform = ed.style.boxShadow = ed.style.opacity = pk.style.opacity = pk.style.transform = pk.style.transition = "";
+    barParts().forEach(x => { x.style.opacity = x.style.transition = ""; x._peekBase = null; });
     void pk.offsetWidth; void ed.offsetWidth; // the final look is worked out now, with transitions off
     peek = null;
   };
@@ -407,6 +419,7 @@ if (INAPP) {
     if (__trace.flag("nogrow")) ms = 0;
     const t = `${ms}ms ${ease}`, still = !ms || Math.abs(peekGone() - f) < .004, p = peek;
     ed.style.transition = `transform ${t}, box-shadow ${t}`; pk.style.transition = `transform ${t}, opacity ${t}`;
+    barParts().forEach(x => { x.style.transition = `opacity ${t}`; });
     peekDraw(f); p.done = done;
     if (ed._peekEnd) ed.removeEventListener("transitionend", ed._peekEnd);
     const over = () => {

@@ -294,14 +294,18 @@ function renderTabs() {
 // The selected tab moves at the tap (the screen follows a moment later): its fill glides from the old
 // tab to the new one (glideRun), the labels stay above it (.ol)
 function markTab(id) {
-  const box = $("tabs"), old = box.querySelector('[aria-selected="true"]'), was = old && (glideNow(box) || gRect(old, box));
+  const box = $("tabs"), old = box.querySelector('[aria-selected="true"]'), mid = old && glideNow(box), was = old && (mid || gRect(old, box));
   glideStop(box);
   const tabs = box.querySelectorAll(".tab7");
   // the tabs change colour at once (the glide is the motion): read with a transition running, the new
   // tab's fill was still the old dark one, so the glide was dark and the tab turned white only after it
   settled(tabs, () => { tabs.forEach(b => b.setAttribute("aria-selected", String(b.dataset.tab === id))); box.dataset.sel = id; });
   const cur = box.querySelector('[aria-selected="true"]'); if (!cur) return;
-  if (was) { const cs = getComputedStyle(cur); glideRun(box, was, gRect(cur, box), { bg: settledBg(cur), rim: settledRim(cur), paint: settledPaint(cur), radius: parseFloat(cs.borderTopLeftRadius) || 0, z: 0, to: cur, done: () => { cur.style.transitionProperty = "transform"; requestAnimationFrame(() => { cur.style.transitionProperty = ""; }); } }); }
+  // the tab left keeps its dark label while the fill still sits on it, and lightens as the fill drains, on the
+  // glide's clock (Max, Nov 30: quick taps showed it white on the white fill before the fill moved)
+  box.querySelectorAll(".tab7.glfrom").forEach(b => b.classList.remove("glfrom"));
+  const from = old && old !== cur ? old : null; if (from && was && !mid) from.classList.add("glfrom"); // (a glide cut short: the fill never sat on it)
+  if (was) { const cs = getComputedStyle(cur); glideRun(box, was, gRect(cur, box), { bg: settledBg(cur), rim: settledRim(cur), paint: settledPaint(cur), radius: parseFloat(cs.borderTopLeftRadius) || 0, z: 0, to: cur, done: () => { if (from) from.classList.remove("glfrom"); cur.style.transitionProperty = "transform"; requestAnimationFrame(() => { cur.style.transitionProperty = ""; }); } }); }
   box.scrollTo({ left: cur.offsetLeft - (box.clientWidth - cur.offsetWidth) / 2, behavior: "smooth" });
 }
 // Screen menu order: Morphe's own order by default (its settings screens, then their sub-screens);
@@ -1874,6 +1878,7 @@ function glideRun(box, f, t, o) {
   const path = [...box.children].filter(c => { if (c.classList.contains("glayer")) return false; const r = gRect(c, box); return r.x < x1 && r.x + r.w > x0 && r.y < y1 && r.y + r.h > y0; });
   path.forEach(c => c.classList.add("gpath"));
   box.prepend(layer); if (settle) box.prepend(settle); // the copy under the moving colour
+  box.style.setProperty("--glide-ms", Math.round(last * STEP) + "ms"); // (labels that change with the fill follow its clock, motion.css)
   box.classList.add("gliding");
   const g = box._glide = { layer, settle, anims, done: o.done, path, to: settle && o.to, lensEnd: () => lensEnd && lensEnd() };
   // the control's own fill comes back without its transitions (done turns them off for a frame)

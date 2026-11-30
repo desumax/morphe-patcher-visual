@@ -1568,6 +1568,130 @@ const CHECKS = [
     },
   },
   {
+    name: "quick-tab-taps-land-on-the-last-tab-without-flipping",
+    report: "Nov 30 (Max, phone): switching between Fullscreen and Seekbar & gestures, fast or slow, back and forth, the tabs' labels and sizes flipped between them",
+    async run() {
+      const { p, ctx } = await open("app/index.html", { viewport: { width: 412, height: 915 }, touch: true });
+      await p.evaluate(() => { quickSection("fullscreen"); setPicker(false); }); await sleep(1500);
+      const tapSeq = async (ids, gap) => {
+        await p.evaluate(() => { const out = window.__ts = [], t0 = performance.now(); const f = () => { if (performance.now() - t0 > 2200) return; const s = document.querySelector('#tabs [aria-selected="true"]'); const id = s && s.dataset.tab; if (out[out.length - 1] !== id) out.push(id); requestAnimationFrame(f); }; requestAnimationFrame(f); });
+        for (const id of ids) { const xy = await p.evaluate(id => { const r = document.querySelector(`#tabs [data-tab="${id}"]`).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }, id); await p.touchscreen.tap(xy[0], xy[1]); await sleep(gap); }
+        await sleep(2300 - gap * ids.length);
+        return p.evaluate(() => ({ seq: window.__ts, section }));
+      };
+      // there and back within the old screen's slide-out: the second tap counts, and nothing flips afterwards
+      let r = await tapSeq(["seekbar", "fullscreen"], 60);
+      ok(r.section === "fullscreen" && r.seq[r.seq.length - 1] === "fullscreen", `Seekbar then Fullscreen 60 ms apart ended on ${r.section} (tabs: ${r.seq.join(" > ")})`);
+      ok(r.seq.length <= 3, `Seekbar then Fullscreen 60 ms apart: the tabs flipped ${r.seq.join(" > ")}`);
+      // three tabs in a row: the selection only moves forward
+      r = await tapSeq(["seekbar", "flyout", "fullscreen"], 70);
+      ok(r.section === "fullscreen", `three quick taps ended on ${r.section}`);
+      ok(r.seq.join(">") === "fullscreen>seekbar>flyout>fullscreen", `three quick taps: the tabs went ${r.seq.join(" > ")} (a queued switch re-marked its own tab)`);
+      await ctx.close();
+    },
+  },
+  {
+    name: "moving-tab-labels-stay-on-the-tab-row",
+    report: "Nov 30 (Max, phone): Fullscreen to Player menu resizes the preview, and the whole tab row's text lingered and was clipped over the preview for a moment",
+    async run() {
+      const { p, ctx } = await open("app/index.html", { viewport: { width: 412, height: 915 }, touch: true });
+      await p.evaluate(() => uiPick("glass")); await sleep(1200);
+      await p.evaluate(() => { if ($("phone").dataset.gt !== "2") { glassForced = 2; glassTierApply(); } quickSection("fullscreen"); setPicker(false); }); await sleep(1500);
+      for (const id of ["flyout", "fullscreen"]) {
+        await p.evaluate(() => { const out = window.__lc = { n: 0, off: 0, h: [] }, t0 = performance.now();
+          // read after the frame's other callbacks, as the frame is drawn (the copy is placed in one of them)
+          const look = () => { const c = document.querySelector(".tabs7.lenscopy"), b = $("tabs").getBoundingClientRect(); out.h.push(Math.round(document.querySelector(".stagebox").getBoundingClientRect().height));
+            if (c) { const r = c.getBoundingClientRect(); out.n++; out.off = Math.max(out.off, Math.abs(r.top - b.top), Math.abs(r.left - b.left)); } };
+          const f = () => { if (performance.now() - t0 > 900) return; setTimeout(look, 0); requestAnimationFrame(f); }; requestAnimationFrame(f); });
+        const xy = await p.evaluate(id => { const r = document.querySelector(`#tabs [data-tab="${id}"]`).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }, id);
+        await p.touchscreen.tap(xy[0], xy[1]); await sleep(1100);
+        const r = await p.evaluate(() => window.__lc);
+        ok(new Set(r.h).size > 2, `setup: the preview did not change size going to ${id}`);
+        ok(r.n > 0, `setup: no moving copy of the tab labels going to ${id} (glass motion lens)`);
+        ok(r.off < 1.5, `going to ${id}: the moving copy of the tab labels stood ${r.off.toFixed(1)}px away from the tab row (over the preview)`);
+      }
+      await ctx.close();
+    },
+  },
+  {
+    name: "new-tab-label-is-dark-when-its-fill-lands",
+    report: "Nov 30 (Max, phone): switching tabs quickly, the tapped tab's text stayed white and popped to black at the end of the transition",
+    async run() {
+      const { p, ctx } = await open("app/index.html", { viewport: { width: 412, height: 915 }, touch: true });
+      for (const ui of ["glass", "m3"]) {
+        await p.evaluate(u => { uiPick(u); quickSection("fullscreen"); setPicker(false); }, ui); await sleep(1500);
+        let cut = false;
+        for (const [id, gap] of [["seekbar", 0], ["fullscreen", 0], ["flyout", 90], ["miniplayer", 0]]) {
+          await p.evaluate(id => { const box = $("tabs"), out = window.__ink = []; const tx = () => box.querySelector(`[data-tab="${id}"] .tx`), t0 = performance.now();
+            const was = box.querySelector('.tab7[aria-selected="true"] .tx'), wasL = () => was && was.isConnected ? lum(getComputedStyle(was).color) : -1;
+            const lum = c => { const m = /rgba?\(([\d.]+), ([\d.]+), ([\d.]+)/.exec(c); return m ? (0.3 * m[1] + 0.59 * m[2] + 0.11 * m[3]) / 255 : 0; };
+            const f = () => { if (performance.now() - t0 > 1200) return; const e = tx(); if (e) out.push({ g: box.classList.contains("gliding"), l: lum(getComputedStyle(e).color), o: wasL() }); requestAnimationFrame(f); }; requestAnimationFrame(f); }, id);
+          const xy = await p.evaluate(id => { const r = document.querySelector(`#tabs [data-tab="${id}"]`).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }, id);
+          await p.touchscreen.tap(xy[0], xy[1]); await sleep(gap || 1300);
+          if (gap) { cut = true; continue; } // (an interrupted glide: the next tap's check covers the landing)
+          const fr = await p.evaluate(() => window.__ink), i = fr.findIndex((x, j) => j && fr[j - 1].g && !x.g);
+          if (i < 1) { cut = false; continue; } // no glide (reduced motion or no move)
+          const end = fr[i].l, before = fr[i - 1].l, g0 = fr.find(x => x.g);
+          // the tab left keeps the dark label while the fill still sits on it (round 10: it went white on the white fill first)
+          ok(!g0 || g0.o < 0 || cut || Math.abs(g0.o - end) < .2, `${ui}, to ${id}: the tab left went ${g0 && g0.o.toFixed(2)} as the fill began to leave it (its label on the fill is ${end.toFixed(2)})`);
+          cut = false;
+          ok(Math.abs(before - end) < .2, `${ui}, to ${id}: the new tab's label was ${before > end ? "light" : "dark"} (${before.toFixed(2)}) until the fill landed, then jumped to ${end.toFixed(2)}`);
+        }
+      }
+      await ctx.close();
+    },
+  },
+  {
+    name: "top-bar-leaves-with-the-screen-on-back",
+    report: "Nov 30: the top bar animates with the right timing when a card opens, but not when leaving the card back to the main menu",
+    async run() {
+      const { p, ctx } = await open("app/index.html", { viewport: { width: 412, height: 915 }, touch: true });
+      await p.evaluate(() => { if (pickerOpen) setPicker(false); }); await sleep(900);
+      // a swipe Back: the screen's bar parts fade with the slide, not after it
+      const r = await p.evaluate(async () => {
+        const parts = () => [...document.querySelectorAll(".appbar .secpill, .appbar #btnReset, .appbar .seg")].filter(x => x.offsetWidth);
+        const f = () => new Promise(r => requestAnimationFrame(r));
+        const before = parts().map(x => +getComputedStyle(x).opacity);
+        morpheBackStart(0, 0); const ops = [];
+        for (let i = 1; i <= 8; i++) { morpheBackProgress(i / 16, i * 20); await f(); await f(); ops.push(parts().map((x, j) => +getComputedStyle(x).opacity / before[j]).reduce((a, b) => Math.max(a, b))); }
+        morpheBackCancel(); await new Promise(r => setTimeout(r, 600));
+        return { n: parts().length, ops, before, after: parts().map((x, j) => +getComputedStyle(x).opacity / before[j]).reduce((a, b) => Math.min(a, b)) };
+      });
+      ok(r.n > 0, "no bar parts on the screen");
+      ok(r.ops.every(v => v <= 1.01), `a bar part grew brighter than its own look during the slide (a greyed Reset lit up): ${JSON.stringify(r.ops)}`);
+      ok(r.ops[r.ops.length - 1] < .5 && r.ops[0] > r.ops[r.ops.length - 1], `the bar did not fade with the slide: ${JSON.stringify(r.ops)}`);
+      ok(r.after > .99, `cancelled Back left the bar faded: ${JSON.stringify(r)}`);
+      // the Back arrow: the screen stays drawn under the menu growing out of the arrow, no empty frame
+      const a = await p.evaluate(async () => {
+        const ed = document.querySelector(".editor"), out = [];
+        $("btnBack").click();
+        for (let i = 0; i < 6; i++) { await new Promise(r => requestAnimationFrame(r)); out.push(getComputedStyle(ed).visibility); }
+        await new Promise(r => setTimeout(r, 700));
+        return { out, end: getComputedStyle(ed).visibility, open: pickerOpen };
+      });
+      ok(a.open, "the arrow did not open the menu");
+      ok(a.out.slice(0, 3).every(v => v === "visible"), `the screen vanished before the menu grew over it: ${a.out}`);
+      ok(a.end === "hidden", `the screen stayed drawn under the open menu: ${a.end}`);
+      await ctx.close();
+    },
+  },
+  {
+    name: "main-menu-has-no-title-and-no-rule-under-its-bar",
+    report: "Nov 30: remove the light grey line between the main menu's top bar and the cards (it lingered when the top two cards opened), and the Visual settings title",
+    async run() {
+      for (const theme of ["glass", "m3"]) {
+        const { p, ctx } = await open("app/index.html", { viewport: { width: 412, height: 915 }, touch: true });
+        await p.evaluate(t => uiPick(t), theme); await sleep(1200);
+        await p.evaluate(() => { if (!pickerOpen) setPicker(true); }); await sleep(900);
+        const r = await p.evaluate(() => { const pk = $("picker"), cs = getComputedStyle(pk), t = document.querySelector(".menutitle");
+          return { shadow: cs.boxShadow, border: cs.borderBottomWidth, title: t ? t.textContent.trim() : "" }; });
+        ok(r.title === "", `${theme}: the main menu still has the title "${r.title}"`);
+        ok((r.shadow === "none" || !/inset/.test(r.shadow)) && parseFloat(r.border || 0) === 0, `${theme}: a rule is still drawn under the main menu's bar: ${JSON.stringify(r)}`);
+        await ctx.close();
+      }
+    },
+  },
+  {
     name: "glass-backdrop-stays-behind-the-preview",
     report: "Nov 26: opening SponsorBlock showed a hard-edged green block behind the tabs, gone after Behaviour and back",
     async run() {
