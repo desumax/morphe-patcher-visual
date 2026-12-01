@@ -102,7 +102,7 @@
       q(".dev", canvas).forEach(dev => {
         const r = rect(dev), cell = dev.closest(".dl7"), side = cell ? [...cell.parentElement.children].indexOf(cell) : -1;
         const raw = rect(dev); // before the faded-half adjustment below (pair-misaligned compares whole phones)
-        // a faded half phone (web/js/scenarios.js CROP7, .crop7): the cut end is masked out and takes no
+        // a faded half phone (web/js/stories/kit.js CROP7, .crop7): the cut end is masked out and takes no
         // room, so only the part that is shown counts (the cut, scaled like the phone, read from --cut7)
         const cut = parseFloat(getComputedStyle(dev).getPropertyValue("--cut7")) || 0;
         if (cut && dev.classList.contains("crop7")) {
@@ -246,7 +246,7 @@
   function end() { S.on = false; cancelAnimationFrame(S.raf); }
 
   // ---- rules -----------------------------------------------------------------------------------
-  const FINGER_MAX = .31; // a story phone's hand is 30% of its short side (FINGER_K, scenarios.js); a fixed 40px hand was 43%
+  const FINGER_MAX = .31; // a story phone's hand is 30% of its short side (FINGER_K, stories/kit.js); a fixed 40px hand was 43%
   const inter = (a, b) => Math.max(0, Math.min(a.r, b.r) - Math.max(a.l, b.l)) * Math.max(0, Math.min(a.b, b.b) - Math.max(a.t, b.t));
   const mid = r => [(r.l + r.r) / 2, (r.t + r.b) / 2];
   function judge(job) {

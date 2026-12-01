@@ -28,17 +28,22 @@ def inline_css(m):
 html = re.sub(r'<link rel="stylesheet" href="(css/[a-z0-9-]+\.css)">', inline_css, html)
 assert 'href="css/' not in html, "a style file was not inlined"
 # After the page's own styles, so the in-app rules win.
-html = html.replace('<script src="js/core.js"></script>', '<link rel="stylesheet" href="app.css">\n<script src="js/core.js"></script>', 1)
+html = html.replace('<link rel="modulepreload" href="js/core.js">', '<link rel="stylesheet" href="app.css">\n<link rel="modulepreload" href="js/core.js">', 1)
+assert 'href="app.css"' in html, "core.js preload tag not found"
 if not html.lstrip().lower().startswith("<!doctype"):
     html = '<!doctype html>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">\n' + html
-html = html.replace('<script src="js/boot.js"></script>',
-                    '<script src="js/app-pre.js"></script>\n<script src="js/boot.js"></script>\n<script src="js/app-post.js"></script>', 1)
+# The app layer runs around boot.js: app-post.js is the page's entry and imports app-pre.js, then boot.js
+# (tools/esm/convert.js), so they run tutorial.js, app-pre.js, boot.js, app-post.js, as before.
+html = html.replace('<script type="module" src="js/boot.js"></script>',
+                    '<link rel="modulepreload" href="js/app-pre.js">\n<link rel="modulepreload" href="js/boot.js"><link rel="modulepreload" href="js/nav.js">\n<script type="module" src="js/app-post.js"></script>', 1)
 assert "js/app-pre.js" in html, "boot.js script tag not found"
 (out / "index.html").write_text(html, encoding="utf-8")
-for f in (WEB / "js").glob("*.js"):
-    shutil.copy2(f, out / "js" / f.name)
-shutil.copy2(HERE / "app-pre.js", out / "js" / "app-pre.js")
-shutil.copy2(HERE / "app-post.js", out / "js" / "app-post.js")
+for f in (WEB / "js").rglob("*.js"):  # with its folders (js/scenes/)
+    dst = out / "js" / f.relative_to(WEB / "js")
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(f, dst)
+for f in ("app-pre.js", "nav.js", "app-post.js"):  # the app layer (nav.js: where the page is, imported by app-post.js)
+    shutil.copy2(HERE / f, out / "js" / f)
 shutil.copy2(HERE / "app.css", out / "app.css")
 cat = json.loads((WEB / "catalogue.json").read_text(encoding="utf-8"))
 (out / "catalogue.json").write_text(json.dumps(cat, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")

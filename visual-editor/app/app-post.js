@@ -1,6 +1,22 @@
 "use strict";
 // In-app mode, part 2 (loaded after boot.js). Every change the editor stores is sent to Morphe's
 // own settings; Back and Restart go to the app.
+import "./app-pre.js"; import "./boot.js"; // run first: the files keep their old order (tools/esm/convert.js)
+import { INAPP } from "./env.js";
+import { override } from "./hooks.js";
+import { $ } from "./dom.js";
+import { motion } from "./motion.js";
+import { esc, PREF, section, changedPrefs, state, loadPrefs, store, classicParentsOk } from "./core.js";
+import { baseline } from "./scenes/sections.js";
+import { sectionOf } from "./stories/members.js";
+import { renderBar, pickDirty, paintPicker, setPicker, GLIDE_REDUCED, searching, openResult, commit, pendingRestart,
+  DLG_OPEN_MS, cssVar, setDlgOnClose, openDialog, closeDialog, leaveHost, restartDialog, pendingDialog, placeSeg3,
+  dialogBody, confirmedKeys } from "./list.js";
+import { snack } from "./interactions.js";
+import { select, quickSection } from "./select.js";
+import { liquidSync } from "./layout.js";
+import { LIVE } from "./app-pre.js";
+import { nav } from "./nav.js";
 if (INAPP) {
   // Every change goes through setPref (core.js), which lists the key in changedPrefs; each save
   // sends exactly those keys to Morphe. The first save only ends the start-up (values the editor
@@ -54,7 +70,7 @@ if (INAPP) {
   // parents say. Not available: the catalogue's parents explain it if they can, otherwise the
   // availability rule (which reads the native value, see applyLive) locks it.
   const catalogueParentsOk = classicParentsOk;
-  classicParentsOk = k => (__liveAvail[k] === true ? true : catalogueParentsOk(k));
+  override("classicParentsOk", k => (__liveAvail[k] === true ? true : catalogueParentsOk(k)));
   window.morpheAvailability = map => {
     let changed = false;
     for (const mk in map) { const k = __editorKey(mk); if (k in __liveAvail && __liveAvail[k] !== map[mk]) { __liveAvail[k] = map[mk]; changed = true; } }
@@ -67,7 +83,8 @@ if (INAPP) {
   // Navigation in the app: the editor opens on the screen menu, shown as a page of cards. A card
   // opens its live preview screen; Back (key, gesture or arrow) from a screen returns to the menu,
   // Back from the menu leaves the editor. The restart prompt only comes when leaving the editor.
-  let menuPage = false;
+  // Where the page is (the menu, a screen, the motions between them) is one state, app/nav.js: nav.menu
+  // says whether the menu is the page, and nav.go moves the state and writes its <html> classes.
   const pickerToggle = setPicker;
   const menuTitle = document.createElement("div");
   menuTitle.className = "menutitle"; menuTitle.setAttribute("aria-hidden", "true"); // no title (Max, Nov 30); it stays as the space that keeps Reset order at the right
@@ -85,12 +102,9 @@ if (INAPP) {
   //   the finger is still and the tap goes to what is there;
   // - the card is the one the click reaches, measured on the still page (opened), so every card tap grows;
   // - a growth still running is put in place before the next motion starts (stopGrow).
-  let opened = null, resettled = false, quietN = 0;
-  // a few frames without transitions: what changes now is in place at once (the menu put away or taking over)
-  const quiet = () => {
-    const root = document.documentElement, n = ++quietN; root.classList.add("peekreset");
-    requestAnimationFrame(() => requestAnimationFrame(() => { if (n === quietN) root.classList.remove("peekreset"); }));
-  };
+  // - what each input does while one of these motions runs is one cell of nav.js's table (NAV_TABLE).
+  let opened = null, resettled = false;
+  const quiet = () => nav.quiet(); // a few frames without transitions (nav.js)
   // where a card rests: without the press look that scales it under the finger, and without the few px
   // it still rises while the menu comes in (.pick, base.css)
   const stillRect = el => {
@@ -99,12 +113,12 @@ if (INAPP) {
     return { left: r.left - (m ? m.e : 0) + (r.width - w) / 2, top: r.top - (m ? m.f : 0) + (r.height - h) / 2, width: w, height: h };
   };
   function stopGrow() { const e = document.querySelector(".editor"); if (e._grow) { const a = e._grow; e._growEnd(); a.cancel(); } }
-  // Whatever still moves toward the menu page reaches its end now. True when something did.
-  const settle = () => {
-    let did = false; const menu = $("picker");
-    if (peek && peek.leaving && (peek.timer || peek.wait)) { const done = peek.done; clearTimeout(peek.timer); peek.timer = 0; peek.wait = false; __trace.mark("settle", "the Back slide ends at once (the screen was " + Math.round(peekGone() * 100) + "% away)"); done(); did = true; } // the screen sliding away after a Back swipe
-    if (menuPage && menu._pop) { __trace.mark("settle", "the menu's growth ends at once"); menu._pop.finish(); did = true; } // the menu growing out of the Back arrow
-    return did;
+  // The finish verb (nav.js): the motion running now reaches its end at once. True when one did.
+  const finish = () => {
+    if (nav.is("leaving", "landed", "springBack")) { const done = peek.done; clearTimeout(peek.timer); peek.timer = 0; __trace.mark("settle", "the Back " + (nav.is("springBack") ? "swipe's spring back" : "slide") + " ends at once (the screen was " + Math.round(peekGone() * 100) + "% away)"); done(); return true; } // the screen sliding away after a Back swipe, or springing back after a cancelled one
+    if (nav.is("menuGrow")) { const pop = $("picker")._pop; __trace.mark("settle", "the menu's growth ends at once"); if (pop) pop.finish(); nav.go("menu", "its growth ended at once"); return true; } // the menu growing out of the Back arrow
+    if (nav.is("growing", "grown")) { stopGrow(); return true; } // a screen growing out of its card is in place at once
+    return false;
   };
   const menuPart = x => (x && x.closest ? x.closest("#picker button, #picker [data-sec], #picker [data-group], #picker input, #picker a, #picker label") : null);
   // From the moment a Back swipe is let go the menu is the page, also where the old screen still slides
@@ -119,13 +133,12 @@ if (INAPP) {
   // one step). While the finger is down the menu does not take over (it would show its own top bar for
   // those frames): it does when the finger lifts without a tap.
   const HURRY_MS = 90, HURRY_MIN = 40;
-  // (peek.key: Back from the key or the button, no finger on the edge. The app sends its start and then the
-  // Back itself; on the phone the two came 104 ms apart over two slow frames, and a tap between them was a
-  // plain tap on the old screen. From the key's start the screen is leaving: a tap waits for the Back.)
-  const moving = () => !!(peek && (peek.leaving ? peek.timer || peek.wait : peek.key)) || !!(menuPage && $("picker")._pop);
+  // (nav.js backKey: Back from the key or the button, no finger on the edge. The app sends its start and then
+  // the Back itself; on the phone the two came 104 ms apart over two slow frames, and a tap between them was
+  // a plain tap on the old screen. From the key's start the screen is leaving: a tap waits for the Back.)
   // the Back slide, from where the screen is now, to its end in HURRY_MS
   const hurry = () => {
-    if (!(peek && peek.leaving && peek.timer) || peek.hurried) return;
+    if (!nav.is("leaving") || peek.hurried) return;
     const done = peek.done, es = getComputedStyle(ed), ps = getComputedStyle(pk), now = [es.transform, es.boxShadow, ps.transform, ps.opacity];
     clearTimeout(peek.timer);
     ed.style.transition = pk.style.transition = "none"; [ed.style.transform, ed.style.boxShadow, pk.style.transform, pk.style.opacity] = now;
@@ -139,33 +152,39 @@ if (INAPP) {
   // in the same step, so the plain menu is not drawn in between
   const peekOver = () => { const p = peek, tap = p && p.tap; if (!p) return; p.tap = null; p.done(); if (tap) tap(); };
   document.addEventListener("pointerdown", e => {
-    opened = null; resettled = moving();
+    opened = null;
+    const v = nav.verb("press"); resettled = v !== "run"; // (hurry, queue or ignore: the tap is aimed when the finger lifts)
     if (!resettled) return;
+    if (v === "ignore") { e.stopPropagation(); return; } // (nav.js: a second finger under a Back swipe, the editor leaving)
     __trace.mark("press", "during a Back motion: it hurries on, the tap is aimed when the finger lifts");
     e.stopPropagation(); // no press look or hold on a part that only passes under the finger
-    if (peek && peek.leaving && peek.timer) { hurry(); peek.held = true; }
-    else if (peek && peek.key && !peek.leaving) peek.rush = peek.held = true; // its slide hurries from the start (morpheBack)
-    else if (menuPage && $("picker")._pop) $("picker")._pop.updatePlaybackRate(2.5);
+    if (v === "queue") peek.rush = peek.held = true; // the Back key's slide hurries from its start (morpheBack)
+    else if (nav.is("leaving")) { hurry(); peek.held = true; }
+    else if (nav.is("menuGrow")) { const pop = $("picker")._pop; if (pop) pop.updatePlaybackRate(2.5); }
+    // (landed: the slide is over already, and the menu takes over when the finger lifts)
   }, true);
   const lifted = () => {
-    if (!peek || !peek.held) return;
+    if (nav.verb("lift") !== "run" || !peek || !peek.held) return;
     peek.held = false;
-    // (a tap's click comes right after and takes over itself, settle)
-    if (peek.wait) setTimeout(() => { if (peek && peek.wait) { peek.wait = false; peekOver(); } }, 80);
+    // (a tap's click comes right after and takes over itself, finish)
+    const p = peek;
+    if (nav.is("landed")) setTimeout(() => { if (peek === p && nav.is("landed")) peekOver(); }, 80);
   };
   document.addEventListener("pointerup", lifted, true); document.addEventListener("pointercancel", lifted, true);
   document.addEventListener("click", e => {
     // A quick tap lifts while the old screen is still on its way out (the phone: the click came 30 to 45 ms
     // after the press, the screen was 40% away and gone in one step). The tap waits the few frames the slide
     // still takes, then goes to what rests under the finger there.
-    if (e.isTrusted && peek && (peek.leaving ? peek.timer : peek.key)) {
+    const v = nav.verb(e.isTrusted ? "tap" : "click");
+    if (v === "ignore") { e.stopPropagation(); e.preventDefault(); return; }
+    if (v === "queue") {
       const x = e.clientX, y = e.clientY; hurry(); peek.rush = true; resettled = false;
       __trace.mark("aim", "the tap waits for the old screen to leave (" + Math.round(peekGone() * 100) + "% away)");
       peek.tap = () => { const real = menuPart(document.elementFromPoint(x, y)); __trace.mark("aim", real ? "the tap goes to what rests under the finger" : "nothing to tap rests under the finger: the tap is dropped"); if (real) real.click(); };
       e.stopPropagation(); e.preventDefault(); return;
     }
-    const was = resettled || moving(); resettled = false;
-    settle();
+    const was = resettled || v === "finish"; resettled = false;
+    if (v === "finish") finish();
     if (was && e.isTrusted) {
       // the tap belongs to what rests under the finger now, not to what was passing there (a card of the
       // menu while it grew, a row of the screen that was leaving)
@@ -175,7 +194,7 @@ if (INAPP) {
         e.stopPropagation(); e.preventDefault(); if (real) real.click(); return;
       }
     }
-    const c = menuPage && e.target.closest && e.target.closest("#picker .pick");
+    const c = nav.menu && e.target.closest && e.target.closest("#picker .pick");
     opened = c ? { rect: stillRect(c), radius: getComputedStyle(c).borderRadius, t: performance.now() } : null;
   }, true);
   // src (opening): the button the menu grows from, null when it is already in place (after a Back swipe)
@@ -184,26 +203,28 @@ if (INAPP) {
     stopGrow(); // a screen still growing out of its card is in place at once
     if ($("picker")._pop) $("picker")._pop.finish(); // and so is a menu still growing out of the Back arrow
     // the card just tapped, before the menu goes: its screen grows out of it (cardGrow)
-    const tap = !on && menuPage && opened && performance.now() - opened.t < 1000 && opened;
-    __trace.mark("nav", on ? `the menu takes over${src ? " (grows out of " + (src.id || "a button") + ")" : src === null ? " (already in place)" : ""}` : menuPage ? `the menu is left for ${section}${tap ? ", growing out of its card" : " WITHOUT a card to grow from"}` : "the menu is closed (it was not the page)");
+    const tap = !on && nav.menu && opened && performance.now() - opened.t < 1000 && opened;
+    // the page does not change (the menu closed again while a screen is already the page, as a tab tap
+    // does right after its card's tap): the top bar is already that page's, and fading its parts in again
+    // dropped them back to nothing halfway through their fade (found by tools/fuzz, Dec 1)
+    const same = on === nav.menu;
+    __trace.mark("nav", on ? `the menu takes over${src ? " (grows out of " + (src.id || "a button") + ")" : src === null ? " (already in place)" : ""}` : nav.menu ? `the menu is left for ${section}${tap ? ", growing out of its card" : " WITHOUT a card to grow from"}` : "the menu is closed (it was not the page)");
     opened = null;
     // a bar morph still running (the arrow's, below) is in place at once
-    clearTimeout(barArrowT); if (bm && !peek) { barMorphEnd(); barParts().forEach(x => { x.style.opacity = x.style.transition = ""; }); }
+    barArrowN++; if (bm && !peek) { barMorphEnd(); barParts().forEach(x => { x.style.opacity = x.style.transition = ""; }); }
     // the Back arrow: the screen's bar parts fade and the menu's bar comes in while the menu grows out of the
     // arrow, as they do with the Back slide (the phone, Nov 30: they went in one frame, then search jumped)
-    const arrow = on && !menuPage && src && !GLIDE_REDUCED.matches;
+    const arrow = on && !nav.menu && src && !GLIDE_REDUCED.matches;
     if (arrow) barMorphStart();
-    menuPage = on;
-    document.documentElement.classList.toggle("menupage", on);
+    nav.go(on ? "menu" : "screen", on ? "the menu takes over" : "the menu is left");
     if (on) { $("scroller").scrollTop = 0; $("app").classList.remove("barhidden"); }
     // opening: from the Back arrow when it was tapped, else no growth (Back key, swipe: the menu is the page
     // underneath). Closing: the menu doesn't shrink into a button, the screen grows from its card instead.
     pickerToggle(on, on ? (src === undefined ? null : src) : null);
     // the menu growing out of the Back arrow grows over the screen, which stays drawn under it until the menu
     // covers it (Max's phone, Nov 30, recorded: the screen went at once, an empty frame, then the menu grew)
-    const pop = on && $("picker")._pop, root = document.documentElement;
-    root.classList.toggle("menupop", !!pop);
-    if (pop) pop.finished.catch(() => {}).then(() => { const now = $("picker")._pop; if (!now || now === pop) root.classList.remove("menupop"); /* (unless a newer pop runs) */ });
+    const pop = on && $("picker")._pop;
+    if (pop) { growPop = pop; nav.go("menuGrow", "out of " + (src.id || "a button")); pop.finished.catch(() => {}).then(() => { if (nav.is("menuGrow") && growPop === pop) nav.go("menu", "its growth ended"); /* (unless a newer one runs) */ }); }
     $("app").style.setProperty("--abh", document.querySelector(".appbar").offsetHeight + "px");
     // The top bar's parts that have just appeared fade in: with the screen's growth when there is one (they
     // stood there at full strength while the screen was still unseen), else over a few frames. On Max's phone
@@ -213,24 +234,26 @@ if (INAPP) {
       const t = `${BAR_ARROW_MS}ms cubic-bezier(.2, .8, .3, 1)`, parts = barParts().filter(x => x.offsetWidth);
       barMorphDraw(0); parts.forEach(x => { x.style.transition = "none"; x.style.opacity = getComputedStyle(x).opacity; }); void document.querySelector(".appbar").offsetWidth;
       barMorphGo(t); barMorphDraw(1); parts.forEach(x => { x.style.transition = `opacity ${t}`; x.style.opacity = "0"; });
-      barArrowT = setTimeout(() => { if (!bm || peek) return; barMorphEnd(); parts.forEach(x => { x.style.opacity = x.style.transition = ""; }); quiet(); }, BAR_ARROW_MS + 20);
+      // over when its own move ends (motion.js), not on a clock guessed beside it
+      const n = ++barArrowN;
+      motion.transition(bm.sr, "transform", BAR_ARROW_MS).then(() => { if (n !== barArrowN || !bm || peek) return; barMorphEnd(); parts.forEach(x => { x.style.opacity = x.style.transition = ""; }); quiet(); });
     }
     // (after a Back slide or the arrow the menu's bar is already in place: src null, or the morph above)
-    const bar = GLIDE_REDUCED.matches || (on && (src === null || arrow)) ? [] : [...document.querySelectorAll(on ? ".appbar .menutitle, .appbar > .barord, .appbar > .baroff" : ".appbar .secpill, .appbar #btnReset, .appbar .seg")].filter(x => x.offsetWidth)
-      .map(x => x.animate([{ opacity: 0, offset: 0 }], { duration: tap ? BAR_IN_MS + 40 : BAR_IN_MS, easing: "ease-out", fill: "backwards" }));
+    const bar = GLIDE_REDUCED.matches || same || (on && (src === null || arrow)) ? [] : [...document.querySelectorAll(on ? ".appbar .menutitle, .appbar > .barord, .appbar > .baroff" : ".appbar .secpill, .appbar #btnReset, .appbar .seg")].filter(x => x.offsetWidth)
+      .map(x => motion.play(x, "fade", [{ opacity: 0, offset: 0 }], { duration: tap ? BAR_IN_MS + 40 : BAR_IN_MS, easing: "ease-out", fill: "backwards" }));
     if (tap) cardGrow(tap.rect, tap.radius, bar);
   }
   const BAR_IN_MS = 140, BAR_ARROW_MS = 260, GROWN_AT = .7;
-  let barArrowT = 0; // (share of the growth's time after which the screen covers the menu)
+  let barArrowN = 0, growPop = null; // (share of the growth's time after which the screen covers the menu; the menu's growth out of the arrow)
   // A card opens its screen the way a popup opens from its button (Max, Nov 25: "cards on the main menu also
   // have a pop-in animation with the appropriate morph effect"): the screen starts as the card, in its
   // place and with its round corners, and grows to the whole page with the soft spring while the menu stays
   // still underneath. Going back stays the Back swipe (or the arrow).
   function cardGrow(r, radius, bar = []) {
-    const ed = document.querySelector(".editor"), root = document.documentElement;
+    const ed = document.querySelector(".editor");
     if (GLIDE_REDUCED.matches || !r || r.width < 8 || __trace.flag("nogrow")) { quiet(); __trace.mark("grow", "none (reduced motion, no card, or switched off): the screen is in place at once"); return; }
     if (ed._grow) ed._grow.cancel();
-    root.classList.add("cardgrow");
+    nav.go("growing", "out of its card");
     // Max, Nov 26 evening: the top two cards began their growth at the top edge of the menu, not at their
     // own. The screen started at the card's width but at its own tall shape, centred on the card: far taller
     // than the card, so over the top cards it ran past the menu's top (and past the bottom over the lowest).
@@ -247,11 +270,11 @@ if (INAPP) {
     // on the page's own thread, where the screen is drawn again at each new size, and on a busy frame parts
     // of it were not ready. The move alone runs by itself and the screen is drawn once.
     const sc = $("scroller"), timing = { duration: DLG_OPEN_MS + 30, easing: cssVar("--spring-soft") || "ease-out" };
-    const a = ed._grow = ed.animate([
+    const a = ed._grow = motion.play(ed, "grow", [
       { transform: `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px) scale(${s0.toFixed(3)})`, opacity: 0 },
       { offset: .22, opacity: 1 },
       { transform: "translate(0px, 0px) scale(1)", opacity: 1 }], timing);
-    const clip = sc.animate([{ clipPath: `inset(${cut.toFixed(1)}px 0px ${cut.toFixed(1)}px 0px round ${round}px)` }, { clipPath: "inset(0px 0px 0px 0px round 0px)" }], timing);
+    const clip = motion.play(sc, "clip", [{ clipPath: `inset(${cut.toFixed(1)}px 0px ${cut.toFixed(1)}px 0px round ${round}px)` }, { clipPath: "inset(0px 0px 0px 0px round 0px)" }], timing);
     a._clip = clip;
     // Max, Nov 26 (every card: "animates open and then pops/flashes"). The new screen is drawn in the same
     // moment, so the first frame came late and the growth was already halfway (46% -> 82% in one frame):
@@ -264,20 +287,20 @@ if (INAPP) {
     // the screen's card-shaped clip, and after a Back it was sometimes drawn before it was ready: for that
     // frame the screen was not drawn and the menu under it showed through. By GROWN_AT the screen covers the
     // menu, which then is put away (html.grown, app.css), so nothing is left to show through.
-    const covered = () => { if (ed._grow !== a) return; if (a.playState === "running" && a.currentTime >= GROWN_AT * (DLG_OPEN_MS + 30)) { root.classList.add("grown"); __trace.mark("grow", "covers the menu, which is put away"); } else if (a.playState === "running" || a.playState === "paused") requestAnimationFrame(covered); };
+    const covered = () => { if (ed._grow !== a) return; if (a.playState === "running" && a.currentTime >= GROWN_AT * (DLG_OPEN_MS + 30)) { nav.go("grown", "covers the menu"); __trace.mark("grow", "covers the menu, which is put away"); } else if (a.playState === "running" || a.playState === "paused") requestAnimationFrame(covered); };
     // And at the end the menu under it (closed, but held in place while the screen grew) faded out over
     // the screen for 200 ms. It goes at once instead, the way the Back swipe puts it away (peekreset).
     const end = () => {
       if (ed._grow !== a) return; ed._grow = null; ed.style.transformOrigin = ""; clip.cancel();
       __trace.mark("grow", a.playState === "finished" ? "ended" : "stopped early at " + Math.round(a.currentTime || 0) + " ms");
-      quiet(); root.classList.remove("cardgrow", "grown");
+      quiet(); if (nav.is("growing", "grown")) nav.go("screen", "in place");
     };
     a.onfinish = end; a.oncancel = end; ed._growEnd = end; // (stopGrow ends it early: Back, or another motion, while it grows)
   }
   // Every caller that closed the dropdown (a card, search, the scrim) now leaves the menu page.
-  setPicker = (open, src) => setMenu(open, src);
+  override("setPicker", (open, src) => setMenu(open, src));
   const searchOpen = openResult;
-  openResult = k => { const s = menuPage && sectionOf(k); if (s && s !== section) quickSection(s); setMenu(false); searchOpen(k); };
+  override("openResult", k => { const s = nav.menu && sectionOf(k); if (s && s !== section) quickSection(s); setMenu(false); searchOpen(k); });
 
   // Leaving the editor (Max, Nov 25: "too abrupt", the window went white and then animated): the editor
   // shrinks a little and fades into the dark background first, and the app then closes Morphe's settings
@@ -287,12 +310,17 @@ if (INAPP) {
   // Max, Nov 26: leaving is smooth, 15% faster (200 -> 170 ms); entering is the same motion played backwards
   // (it was the app fading and lifting the whole WebView, which hitched). Both run on the page's compositor.
   const LEAVE_MS = 170, AWAY = { transform: "scale(.9)", opacity: 0, borderRadius: "28px" };
+  // A second Back while the editor is already leaving (Back twice in quick succession) changes nothing: it
+  // started a second shrink over the first and told the app to close twice (found by tools/fuzz, Dec 1).
+  // (nav.js: the state is exiting until the app is told to close)
   const leaveOut = done => {
-    if (GLIDE_REDUCED.matches) return done();
+    if (nav.is("exiting")) return;
+    nav.go("exiting", "the editor leaves");
+    if (GLIDE_REDUCED.matches) { nav.go("menu", "the app closes it"); return done(); }
     const cur = getComputedStyle(phone).transform, from = cur && cur !== "none" ? cur : "scale(1)";
     phone.style.transformOrigin = "50% 50%";
-    const a = phone.animate([{ transform: from, opacity: 1, borderRadius: getComputedStyle(phone).borderRadius }, AWAY], { duration: LEAVE_MS, easing: "cubic-bezier(.4, 0, 1, 1)", fill: "forwards" });
-    a.onfinish = done;
+    const a = motion.play(phone, "inout", [{ transform: from, opacity: 1, borderRadius: getComputedStyle(phone).borderRadius }, AWAY], { duration: LEAVE_MS, easing: "cubic-bezier(.4, 0, 1, 1)", fill: "forwards" });
+    a.onfinish = () => { if (nav.is("exiting")) nav.go("menu", "the app closes it"); done(); };
   };
   // Entering: the page waits drawn but out of sight (AWAY) until the app shows its window
   // (WebEditorDialog.reveal calls morpheEnter), then grows in: leaveOut reversed, same length, the
@@ -301,7 +329,7 @@ if (INAPP) {
   if (!entered) { phone.style.transformOrigin = "50% 50%"; Object.assign(phone.style, AWAY); }
   window.morpheEnter = () => {
     if (entered) return; entered = true;
-    const a = phone.animate([AWAY, { transform: "scale(1)", opacity: 1, borderRadius: "0px" }], { duration: LEAVE_MS, easing: "cubic-bezier(0, 0, .6, 1)" });
+    const a = motion.play(phone, "inout", [AWAY, { transform: "scale(1)", opacity: 1, borderRadius: "0px" }], { duration: LEAVE_MS, easing: "cubic-bezier(0, 0, .6, 1)" });
     phone.style.transform = phone.style.opacity = phone.style.borderRadius = "";
     a.onfinish = a.oncancel = () => { phone.style.transformOrigin = ""; };
   };
@@ -310,7 +338,7 @@ if (INAPP) {
     if (pendingRestart().length) { leaveBack(); return restartDialog(); }
     leaveOut(() => { try { MorpheApp.close(); } catch (e) { /* ignore */ } });
   };
-  $("btnBack").onclick = () => (menuPage ? leave() : setMenu(true, $("btnBack")));
+  $("btnBack").onclick = () => (nav.menu ? leave() : setMenu(true, $("btnBack")));
   $("btnBack").setAttribute("aria-label", "Back");
   // The phone's Back key: close what is open first, then go back like the arrow.
   window.morpheBack = () => {
@@ -352,18 +380,18 @@ if (INAPP) {
     const body = (d.texts || []).map(dialogBody).join("") + fields;
     openDialog(`<h2 id="dlgTitle">${esc(d.title || "")}</h2>${body ? `<div class="dbody">${body}</div>` : ""}<div class="acts">${btns.map(b => `<button class="dbtn ${b.primary ? "primary" : "tonal"}" data-nb="${b.i}">${esc(b.label)}</button>`).join("")}</div>`);
     const box = $("dlgBox"); box.onchange = null; nativeDlg = d.id;
-    dlgOnClose = () => { nativeDlg = 0; try { MorpheApp.dialogCancel(d.id); } catch (e) { /* older app */ } };
+    setDlgOnClose(() => { nativeDlg = 0; try { MorpheApp.dialogCancel(d.id); } catch (e) { /* older app */ } });
     box.onclick = e => {
       const b = e.target.closest("[data-nb]"); if (!b) return;
       const typed = [...box.querySelectorAll("[data-ni]")].map(x => x.value);
-      dlgOnClose = null; nativeDlg = 0; closeDialog();
+      setDlgOnClose(null); nativeDlg = 0; closeDialog();
       try { MorpheApp.dialogButton(d.id, +b.dataset.nb, JSON.stringify(typed)); } catch (e) { /* older app */ }
     };
     const first = box.querySelector("[data-ni]"); if (first) setTimeout(() => { first.focus(); try { first.setSelectionRange(first.value.length, first.value.length); } catch (e) { /* not a text field */ } }, 80);
     return true;
   };
   // Morphe closed its dialog itself: the editor's copy goes too
-  window.morpheNativeDialogClosed = id => { if (nativeDlg !== id) return; nativeDlg = 0; dlgOnClose = null; closeDialog(); };
+  window.morpheNativeDialogClosed = id => { if (nativeDlg !== id) return; nativeDlg = 0; setDlgOnClose(null); closeDialog(); };
   let actionRan = false;
   window.morpheReloadValues = () => {
     let live; try { live = JSON.parse(MorpheApp.state()); } catch (e) { return; }
@@ -394,7 +422,6 @@ if (INAPP) {
   // navigation, older Android). Without x (an older app) the progress stands in for the finger.
   let peek = null;
   const ed = document.querySelector(".editor"), pk = $("picker");
-  const canPeek = () => !menuPage && !$("dlg").classList.contains("open") && !($("tut") && $("tut").classList.contains("on")) && !searching;
   const peekW = () => ed.offsetWidth || innerWidth;
   // f: how far the screen has gone (0 = in place, 1 = gone)
   // the screen's own top bar parts (its icon, Reset, Original / Morphe) leave with the screen: they fade as it
@@ -462,10 +489,9 @@ if (INAPP) {
   // back above the screen while its closing fade, and its cards' fades, still ran). closeMenu: the menu
   // behind is put away at once (a cancelled swipe); otherwise it stays as the page (the swipe went through).
   const peekEnd = closeMenu => {
-    const root = document.documentElement;
     quiet();
     if (closeMenu) pk.classList.remove("open");
-    root.classList.remove("peekback");
+    nav.go("screen", closeMenu ? "the Back swipe is undone" : "the slide is over");
     ed.style.transition = ed.style.transform = ed.style.boxShadow = ed.style.opacity = pk.style.opacity = pk.style.transform = pk.style.transition = "";
     barParts().forEach(x => { x.style.opacity = x.style.transition = ""; x._peekBase = null; });
     barMorphEnd();
@@ -489,7 +515,7 @@ if (INAPP) {
       if (peek !== p || !p.timer) return;
       clearTimeout(p.timer); ed.removeEventListener("transitionend", ed._peekEnd); ed._peekEnd = null;
       // the slide is over while the finger that hurried it is still down: the menu takes over when it lifts
-      if (p.held) { p.timer = 0; p.wait = true; __trace.mark("peek", "over; the menu takes over when the finger lifts"); return; }
+      if (p.held && nav.is("leaving")) { p.timer = 0; nav.go("landed", "the finger is still down"); __trace.mark("peek", "over; the menu takes over when the finger lifts"); return; }
       if (p.tap) { p.timer = 0; peekOver(); } else done();
     };
     ed._peekEnd = e => { if (e.target === ed && e.propertyName === "transform") over(); };
@@ -500,7 +526,6 @@ if (INAPP) {
   // Android shows the screen it goes back to), and letting go leaves (leaveOut). Not while a restart waits:
   // then Back asks first.
   let lp = null;
-  const canLeavePeek = () => menuPage && !$("dlg").classList.contains("open") && !($("tut") && $("tut").classList.contains("on")) && !searching && !pendingRestart().length;
   const lpDraw = f => {
     lp.f = f; const s = lp.edge === 1 ? -1 : 1;
     phone.style.transformOrigin = "50% 50%";
@@ -509,23 +534,30 @@ if (INAPP) {
   };
   // the editor back in place (a cancelled swipe, or a restart prompt instead of leaving)
   function leaveBack() {
-    if (!lp && !phone.style.transform) return;
-    lp = null; phone.getAnimations().forEach(a => a.cancel());
+    const was = nav.is("exitPeek");
+    if (!was && !phone.style.transform) return;
+    lp = null; if (was) nav.go("menu", "the editor is back in place"); phone.getAnimations().forEach(a => a.cancel());
     phone.style.transition = "transform 280ms cubic-bezier(.2, .8, .3, 1), border-radius 280ms";
     phone.style.transform = ""; phone.style.borderRadius = "";
-    setTimeout(() => { if (!lp) phone.style.transition = phone.style.overflow = phone.style.transformOrigin = ""; }, 300);
+    motion.transition(phone, "transform", 280).then(() => { if (!nav.is("exitPeek")) phone.style.transition = phone.style.overflow = phone.style.transformOrigin = ""; });
   }
   const leaveAt = (p, x) => typeof x === "number" && isFinite(x) ? Math.min(1, Math.max(0, (lp.edge === 1 ? lp.x - x : x - lp.x) / peekW())) : Math.min(1, Math.max(0, p));
-  window.morpheBackStart = (edge, x) => {
-    settle(); // a Back that already went through is the menu page now, so this one starts from it
-    if (canLeavePeek()) { lp = { edge: edge === 1 ? 1 : 0, x: typeof x === "number" && isFinite(x) ? x : (edge === 1 ? peekW() : 0), f: 0 }; phone.style.transition = "none"; lpDraw(0); return; }
-    if (!canPeek()) return;
-    stopGrow(); // a screen still growing out of its card is in place before it follows the finger
-    if (peek) { clearTimeout(peek.timer); peekEnd(true); }
+  const backStart = (edge, x) => {
+    const v = nav.verb("backStart");
+    // a Back that already went through is the menu page now, so this one starts from it; a screen still
+    // growing out of its card is in place before it follows the finger
+    if (v === "finish") { finish(); return backStart(edge, x); }
+    if (v !== "run") return;
+    if (nav.menu) {
+      if (pendingRestart().length) return; // Back asks first (the restart prompt)
+      lp = { edge: edge === 1 ? 1 : 0, x: typeof x === "number" && isFinite(x) ? x : (edge === 1 ? peekW() : 0), f: 0 };
+      nav.go("exitPeek", "a Back swipe on the menu"); phone.style.transition = "none"; lpDraw(0); return;
+    }
+    if (peek) { clearTimeout(peek.timer); peekEnd(true); } // (a new swipe over one still on the screen)
     peek = { edge: edge === 1 ? 1 : 0, key: edge === 2, x: typeof x === "number" && isFinite(x) ? x : (edge === 1 ? peekW() : 0), f: 0 };
     if (pickDirty) paintPicker(); // (left undrawn when its last card was tapped, list.js renderBar)
     pk.classList.add("open"); // the menu, drawn behind the screen
-    document.documentElement.classList.add("peekback");
+    nav.go(peek.key ? "backKey" : "peeking", peek.key ? "the Back key is down" : "a Back swipe");
     // The menu is complete from the swipe's first frame: its three-way toggles get their thumbs (they can
     // be measured now) and the glass its lenses, worked out where the menu rests, before it is put beside
     // the screen. Under the swipe it starts 30% to one side, so a thumb near that edge counted as off the
@@ -536,21 +568,28 @@ if (INAPP) {
     barMorphStart();
     peekDraw(0);
   };
-  window.morpheBackProgress = (p, x) => { if (lp) lpDraw(leaveAt(p, x)); else if (peek && !peek.timer && !peek.leaving) peekDraw(peekAt(p, x)); };
+  window.morpheBackStart = backStart;
+  window.morpheBackProgress = (p, x) => {
+    if (nav.verb("backMove") !== "run") return;
+    if (nav.is("exitPeek")) lpDraw(leaveAt(p, x)); else peekDraw(peekAt(p, x));
+  };
   window.morpheBackCancel = () => {
-    if (lp) return leaveBack();
-    if (!peek || peek.timer || peek.leaving) return;
+    if (nav.verb("backCancel") !== "run") return;
+    if (nav.is("exitPeek")) return leaveBack();
     // no overshoot: a spring past the start showed a strip of the menu at the other edge for a moment
+    nav.go("springBack", "the Back swipe is cancelled");
     peekTo(0, 320, "cubic-bezier(.2, .8, .3, 1)", () => { if (!peek) return; peekEnd(true); });
   };
   const keyBack = window.morpheBack;
   window.morpheBack = () => {
-    if (lp) { lp = null; return leave(); }
-    if (!peek) return keyBack();
-    if (peek.timer || peek.leaving) return;
+    const v = nav.verb("back");
+    if (v === "finish") finish(); // (the menu growing out of the arrow is in place, then Back goes on from the menu)
+    else if (v !== "run") return;
+    if (nav.is("exitPeek")) { lp = null; return leave(); }
+    if (!nav.is("peeking", "backKey")) return keyBack(); // what is open closes first, then the arrow
     // the gesture was let go: the screen slides the rest of the way, then the menu page takes over
     const left = 1 - peek.f;
-    peek.leaving = true; // from here the menu is the page: a press ends the slide at once (settle)
+    nav.go("leaving", "the Back swipe is let go"); // from here the menu is the page: a press hurries the slide (nav.js)
     peekTo(1, Math.round(140 + 160 * left), "cubic-bezier(.2, .8, .3, 1)", () => { peekEnd(); setMenu(true, null); });
     if (peek.rush) hurry(); // a tap already waits for this Back (it came between the key's start and the Back)
   };
@@ -571,7 +610,7 @@ if (INAPP) {
     document.addEventListener("touchstart", e => {
       sw = null;
       const t = e.touches[0];
-      if (e.touches.length !== 1 || t.clientX > 20 || !(canPeek() || canLeavePeek()) || peek || lp) return;
+      if (e.touches.length !== 1 || t.clientX > 20 || nav.verb("edge") !== "run" || (nav.menu && pendingRestart().length)) return;
       sw = { x: t.clientX, y: t.clientY, on: false, lx: t.clientX, lt: performance.now(), v: 0 };
     }, { capture: true, passive: true });
     document.addEventListener("touchmove", e => {
@@ -581,7 +620,7 @@ if (INAPP) {
         if (Math.abs(dy) > 10 && Math.abs(dy) > dx) { sw = null; return; }
         if (dx < 10) return;
         sw.on = true; window.morpheBackStart(0, t.clientX);
-        if (!peek && !lp) { sw = null; return; }
+        if (!nav.is("peeking", "exitPeek")) { sw = null; return; }
       }
       if (e.cancelable) e.preventDefault();
       const now = performance.now(); if (now > sw.lt) sw.v = (t.clientX - sw.lx) / (now - sw.lt) * 1000;
@@ -590,7 +629,7 @@ if (INAPP) {
     }, { capture: true, passive: false });
     const end = () => {
       const s = sw; sw = null;
-      const g = peek || lp;
+      const g = nav.is("exitPeek") ? lp : nav.is("peeking") ? peek : null;
       if (!s || !s.on || !g) return;
       if (g.f > .33 || s.v > 500) window.morpheBack(); else window.morpheBackCancel();
     };

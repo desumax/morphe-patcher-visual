@@ -16,6 +16,9 @@ const http = require("http"), fs = require("fs"), path = require("path"), os = r
 
 const VE = path.resolve(__dirname, "..", "..");
 const ONLY = (() => { const i = process.argv.indexOf("--only"); return i > 0 ? process.argv[i + 1] : ""; })();
+// --shard i/n: this process runs every n-th check from the i-th (1-based), so tools/run-parallel.js can
+// spread the checks over several processes
+const [SHARD, SHARDS] = (() => { const i = process.argv.indexOf("--shard"); return (i > 0 ? process.argv[i + 1] : "1/1").split("/").map(Number); })();
 
 // ---- the site: web/ plus the App view build, as the preview is published --------------------------
 function buildSite() {
@@ -3499,7 +3502,7 @@ const CHECKS = [
     report: "Nov 29 (17:11): Double-tap chapter skip's taps were written after a // comment on the same line and never ran",
     async run() {
       const fs = require("fs"), path = require("path"), dir = path.join(__dirname, "../../web/js"), bad = [];
-      for (const f of fs.readdirSync(dir).filter(f => f.endsWith(".js"))) fs.readFileSync(path.join(dir, f), "utf8").split("\n").forEach((l, i) => {
+      for (const f of fs.readdirSync(dir, { recursive: true }).filter(f => f.endsWith(".js"))) fs.readFileSync(path.join(dir, f), "utf8").split("\n").forEach((l, i) => {
         const c = l.search(/(^|[\s;)}])\/\/ /); if (c < 0) return; const tail = l.slice(c);
         // a step or call written after the comment: "at(350, () => {", "fingerTo(f, ...);"
         if (/\b(at|later|dT|setTimeout|fingerTo|tapF)\(\d*[^)]*\)\s*=>|\);\s*(at|later|dT|fingerTo|tapF)\(/.test(tail) && /=> \{[^}]*\}\);/.test(tail)) bad.push(`${f}:${i + 1}`);
@@ -3798,6 +3801,224 @@ const CHECKS = [
       await ctx.close();
     },
   },
+  {
+    name: "back-twice-leaves-once",
+    report: "Dec 1 (tools/fuzz, phase 7): Back twice in quick succession on the menu started a second shrink of the editor over the first and told the app to close twice",
+    async run() {
+      const { f, ctx, errors } = await open("appview.html", { touch: true });
+      const r = await f.evaluate(async () => {
+        const wait = ms => new Promise(r => setTimeout(r, ms));
+        let closes = 0; const close = MorpheApp.close; MorpheApp.close = () => { closes++; };
+        const before = document.documentElement.classList.contains("menupage");
+        window.morpheBack(); await wait(40); window.morpheBack(); await wait(20);
+        const running = document.getElementById("app").getAnimations().filter(a => a.playState === "running").length;
+        await wait(400); MorpheApp.close = close;
+        return { before, running, closes };
+      });
+      ok(r.before, "setup: the App view did not start on the menu page");
+      ok(r.running <= 1, `the editor shrinks ${r.running} times at once`);
+      ok(r.closes === 1, `the app was told to close ${r.closes} times`);
+      ok(!errors.length, `page errors: ${errors.join("; ")}`);
+      await ctx.close();
+    },
+  },
+  {
+    name: "tap-during-spring-back",
+    report: "Dec 1 (phase 8, found while writing the navigation's table, app/nav.js): a Back swipe on a screen was cancelled and the Back arrow tapped while the screen sprang back: the menu was believed to be the page but the spring's end closed it, so the screen showed under the menu page's top bar",
+    async run() {
+      const { p, f, ctx, errors } = await open("appview.html", { touch: true });
+      const box = await (await f.frameElement()).boundingBox();
+      const at = async sel => { const xy = await f.evaluate(s => { const r = document.querySelector(s).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, sel); return [box.x + xy[0], box.y + xy[1]]; };
+      await p.touchscreen.tap(...await at("#picker .pick")); await sleep(900);
+      const opened = await f.evaluate(() => !document.documentElement.classList.contains("menupage"));
+      // a Back swipe a fifth of the way, cancelled, then the arrow while the screen springs back
+      await f.evaluate(async () => {
+        const wait = ms => new Promise(r => setTimeout(r, ms));
+        window.morpheBackStart(0, 2);
+        for (let i = 1; i <= 6; i++) { await wait(16); window.morpheBackProgress(i / 30, 2 + i * 14); }
+        window.morpheBackCancel(); await wait(40);
+      });
+      await p.touchscreen.tap(...await at("#btnBack")); await sleep(1200);
+      const r = await f.evaluate(() => {
+        const c = document.documentElement.classList, pk = document.getElementById("picker");
+        const mid = document.elementFromPoint(innerWidth / 2, innerHeight * .55);
+        return { menupage: c.contains("menupage"), open: pk.classList.contains("open"), drawn: !!(mid && pk.contains(mid)), peek: c.contains("peekback") };
+      });
+      ok(opened, "setup: the card's screen did not open");
+      ok(!r.peek, "the Back swipe's look is still on the page");
+      ok(r.menupage === r.open && r.menupage === r.drawn, `the page believes the ${r.menupage ? "menu" : "screen"} is shown, but the menu is ${r.open ? "open" : "closed"} and the centre shows ${r.drawn ? "the menu" : "the screen"}`);
+      ok(!errors.length, `page errors: ${errors.join("; ")}`);
+      await ctx.close();
+    },
+  },
+  {
+    name: "second-finger-during-back-swipe",
+    report: "Dec 1 (phase 8, found while writing the navigation's table, app/nav.js): while a Back swipe held a screen, a tap on the Back arrow (a second finger) made the menu the page under the finger: the screen vanished mid-swipe once the menu's growth ended",
+    async run() {
+      const { p, f, ctx, errors } = await open("appview.html", { touch: true });
+      const box = await (await f.frameElement()).boundingBox();
+      const at = async sel => { const xy = await f.evaluate(s => { const r = document.querySelector(s).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, sel); return [box.x + xy[0], box.y + xy[1]]; };
+      await p.touchscreen.tap(...await at("#picker .pick")); await sleep(900);
+      const opened = await f.evaluate(() => !document.documentElement.classList.contains("menupage"));
+      // the swipe holds the screen a quarter of the way while another finger taps the arrow
+      await f.evaluate(async () => {
+        const wait = ms => new Promise(r => setTimeout(r, ms));
+        window.morpheBackStart(0, 2);
+        for (let i = 1; i <= 6; i++) { await wait(16); window.morpheBackProgress(i / 24, 2 + i * 17); }
+      });
+      await p.touchscreen.tap(...await at("#btnBack")); await sleep(700);
+      const held = await f.evaluate(() => getComputedStyle(document.querySelector(".editor")).visibility);
+      await f.evaluate(() => window.morpheBack()); await sleep(1000);
+      const r = await f.evaluate(() => {
+        const c = document.documentElement.classList, pk = document.getElementById("picker");
+        const mid = document.elementFromPoint(innerWidth / 2, innerHeight * .55);
+        return { menupage: c.contains("menupage"), drawn: !!(mid && pk.contains(mid)), peek: c.contains("peekback") };
+      });
+      ok(opened, "setup: the card's screen did not open");
+      ok(held === "visible", `the screen under the held swipe is ${held}`);
+      ok(r.menupage && r.drawn && !r.peek, `after the swipe went through: menu page ${r.menupage}, menu drawn ${r.drawn}, swipe look ${r.peek}`);
+      ok(!errors.length, `page errors: ${errors.join("; ")}`);
+      await ctx.close();
+    },
+  },
+  {
+    name: "a-track-run-ends-everything-it-started",
+    report: "Dec 1 (phase 9): a story's or a demo's run is a lifetime: its timers, frames, listeners and cleanups all end when the track stops or starts again, so no late callback of the old run reaches the next one",
+    async run() {
+      const { p, ctx, errors } = await open("index.html");
+      const r = await p.evaluate(async () => {
+        const wait = ms => new Promise(r => setTimeout(r, ms));
+        const fired = [], life = clock.life("regress");
+        clock.after("regress", 30, () => fired.push("after"));
+        clock.every("regress", 20, () => fired.push("every"));
+        life.frame(() => fired.push("frame"));
+        life.timeout(() => fired.push("timeout"), 30);
+        const tgt = new EventTarget(); life.listen(tgt, "x", () => fired.push("listener"));
+        let undone = 0; life.defer(() => { undone++; });
+        clock.stop("regress");
+        tgt.dispatchEvent(new Event("x"));
+        await wait(120);
+        const fresh = []; clock.after("regress", 10, () => fresh.push("new run")); await wait(60);
+        // a motion slot: a new motion replaces the old one and starts where it is
+        const el = document.createElement("div"); document.body.appendChild(el);
+        const a = motion.play(el, "fade", [{ opacity: 0 }, { opacity: 1 }], 400); a.currentTime = 200;
+        const b = motion.play(el, "fade", [{ opacity: 0 }, { opacity: 1 }], 400);
+        const start = +b.effect.getKeyframes()[0].opacity, aState = a.playState, running = el.getAnimations().length;
+        const done = await Promise.race([motion.done(el, "fade").then(x => x), wait(800).then(() => "timeout")]);
+        el.remove();
+        return { fired, undone, over: life.over, fresh, start, aState, running, done };
+      });
+      ok(!r.fired.length, `callbacks of a stopped run still ran: ${r.fired.join(", ")}`);
+      ok(r.undone === 1 && r.over, "the stopped run's cleanups did not run once");
+      ok(r.fresh.length === 1, "the track's next run did not run its timer");
+      ok(r.aState === "idle" && r.running === 1, `the replaced motion still runs (${r.aState}, ${r.running} on the element)`);
+      ok(Math.abs(r.start - .5) < .1, `the new motion starts at ${r.start}, not where the old one was (0.5)`);
+      ok(r.done === true, `motion.done gave ${r.done}`);
+      ok(!errors.length, `page errors: ${errors.join("; ")}`);
+      await ctx.close();
+    },
+  },
+  {
+    name: "modern-js-swaps-match-the-old-code",
+    report: "Dec 1 (phase 10): each ES2023-2025 helper that replaced hand-written code gives exactly what the old code gave, in the same order, on the whole catalogue",
+    async run() {
+      const { p, ctx, errors } = await open("index.html");
+      const r = await p.evaluate(() => {
+        const bad = [], same = (what, a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) bad.push(what); };
+        // tabsOf (core.js): toSorted for [...base].sort, with each group's own order and with it reversed
+        for (const g of GROUPS) {
+          const keep = tabOrder[g.id];
+          for (const o of [keep, g.tabs.map(([t]) => t).reverse(), g.tabs.map(([t]) => t).slice(1)]) {
+            if (o) tabOrder[g.id] = o; else delete tabOrder[g.id];
+            const base = g.tabs.filter(([t]) => SECTIONS.some(s => s.id === t)), pos = id => { const i = o ? o.indexOf(id) : -1; return i < 0 ? 1e3 + base.findIndex(([t]) => t === id) : i; };
+            same("tabsOf " + g.id, tabsOf(g), o ? [...base].sort((a, b) => pos(a[0]) - pos(b[0])) : base);
+          }
+          if (keep) tabOrder[g.id] = keep; else delete tabOrder[g.id];
+        }
+        // the unplaced settings' groups (list.js): Object.groupBy for the hand-written loop, on every setting
+        const keys = Object.keys(PREF), name = k => (PREF[k].screenTitle || "Unplaced") + (PREF[k].subScreenTitle ? " › " + PREF[k].subScreenTitle : "");
+        const old = {}; for (const k of keys) (old[name(k)] = old[name(k)] || []).push(k);
+        const now = Object.groupBy(keys, name);
+        same("groupBy keys", Object.keys(now), Object.keys(old)); same("groupBy groups", Object.values(now), Object.values(old));
+        // the installed version's layout (app-pre.js): toSorted for slice().sort
+        const cmpV = (a, b) => { const x = String(a).split(".").map(Number), y = String(b).split(".").map(Number); for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d; } return 0; };
+        const vs = (CAT && CAT.youtubeVersions) || [];
+        same("toSorted versions", vs.toSorted((a, b) => cmpV(b.version, a.version)), vs.slice().sort((a, b) => cmpV(b.version, a.version)));
+        // the glass lenses (layout.js): Set difference and an iterator's map, on the page's elements
+        const els = [...document.querySelectorAll("*")].slice(0, 400), a = new Set(els.filter((e, i) => i % 3)), b = new Set(els.filter((e, i) => i % 5));
+        const oldDiff = []; a.forEach(e => { if (!b.has(e)) oldDiff.push(e); });
+        same("Set difference", [...a.difference(b)].map(e => els.indexOf(e)), oldDiff.map(e => els.indexOf(e)));
+        same("iterator map", [...new Set(a.values().map(e => e.tagName))], [...new Set([...a].map(e => e.tagName))]);
+        return { bad, groups: GROUPS.length, keys: keys.length, versions: vs.length };
+      });
+      ok(r.keys > 100 && r.groups > 1, `setup: ${r.keys} settings, ${r.groups} groups`);
+      ok(!r.bad.length, `the new code differs from the old: ${r.bad.join(", ")}`);
+      ok(!errors.length, `page errors: ${errors.join("; ")}`);
+      await ctx.close();
+    },
+  },
+  {
+    name: "screen-bar-fades-in-once",
+    report: "Dec 1 (tools/fuzz, phase 7): a card's screen opened and the menu was closed again right after (as a tab tap does): the top bar's parts faded in a second time, dropping back to nothing halfway",
+    async run() {
+      const { p, f, ctx, errors } = await open("appview.html", { touch: true });
+      const xy = await f.evaluate(() => { const c = document.querySelector("#picker .pick"); const r = c.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
+      const box = await (await f.frameElement()).boundingBox();
+      await p.touchscreen.tap(box.x + xy[0], box.y + xy[1]); await sleep(60);
+      const r = await f.evaluate(async () => {
+        const wait = ms => new Promise(r => setTimeout(r, ms));
+        const page = document.documentElement.classList.contains("menupage");
+        const parts = [...document.querySelectorAll(".appbar .secpill, .appbar #btnReset, .appbar .seg")].filter(x => x.offsetWidth);
+        const n0 = parts.map(x => x.getAnimations().length);
+        setPicker(false); await wait(16);
+        const n1 = parts.map(x => x.getAnimations().filter(a => a.playState === "running").length);
+        return { page, n0, n1 };
+      });
+      ok(!r.page, "setup: the card's screen did not open");
+      ok(r.n1.every(n => n <= 1), `the top bar's parts fade in more than once at a time (${r.n1.join(", ")})`);
+      ok(!errors.length, `page errors: ${errors.join("; ")}`);
+      await ctx.close();
+    },
+  },
+  {
+    name: "ghost-leaves-with-one-fade",
+    report: "Dec 1 (tools/fuzz, PC phase 7 check): a hidden part shown as a ghost for the selected row, and another row tapped right after: the ghost's fade-in kept running beside its fade-out, two motions of its opacity at once",
+    async run() {
+      const { p, ctx, errors } = await open();
+      await p.evaluate(() => setPicker(false)); await sleep(900);
+      const r = await p.evaluate(async () => {
+        const wait = ms => new Promise(r => setTimeout(r, ms));
+        const el = document.querySelector("#stage .c.off[data-k]"); if (!el) return null;
+        const k = el.dataset.k, op = a => { try { return a.effect.getKeyframes().some(f => "opacity" in f); } catch (e) { return false; } };
+        ghost(k); await wait(40);
+        const on = el.classList.contains("ghost");
+        unghost(k); await wait(20);
+        return { k, on, n: el.getAnimations().filter(a => a.playState === "running" && !(a instanceof CSSTransition) && op(a)).length };
+      });
+      ok(r, "setup: no hidden part on the first screen");
+      ok(r.on, `setup: ${r.k} did not become a ghost`);
+      ok(r.n <= 1, `${r.k}: ${r.n} motions of its opacity run at once while the ghost leaves`);
+      ok(!errors.length, `page errors: ${errors.join("; ")}`);
+      await ctx.close();
+    },
+  },
+  {
+    name: "text-swap-runs-once-at-a-time",
+    report: "Dec 1 (tools/fuzz, PC phase 7 check): the section label changed twice in quick succession (a group opened, Back, another card): its first fade-in ran on under the second, two motions of the same text at once",
+    async run() {
+      const { p, ctx, errors } = await open();
+      const n = await p.evaluate(async () => {
+        const wait = ms => new Promise(r => setTimeout(r, ms));
+        const el = $("secLabel"), was = el.textContent;
+        el.textContent = was + " A"; textSwap(el, was); await wait(60);
+        el.textContent = was + " B"; textSwap(el, was + " A"); await wait(16);
+        return el.getAnimations().filter(a => a.playState === "running").length;
+      });
+      ok(n <= 1, `the section label runs ${n} fade-ins at once`);
+      ok(!errors.length, `page errors: ${errors.join("; ")}`);
+      await ctx.close();
+    },
+  },
 ];
 
 (async () => {
@@ -3805,7 +4026,7 @@ const CHECKS = [
   BASE = `http://localhost:${srv.address().port}/`;
   browser = await chromium.launch();
   let fails = 0;
-  for (const c of CHECKS.filter(c => !ONLY || c.name.includes(ONLY))) {
+  for (const c of CHECKS.filter((c, i) => (!ONLY || c.name.includes(ONLY)) && i % SHARDS === SHARD - 1)) {
     const t0 = Date.now();
     try { await c.run(); console.log(`ok   ${c.name} (${Date.now() - t0} ms)`); }
     catch (e) { fails++; console.log(`FAIL ${c.name}: ${e.message}\n     guards: ${c.report}`); }

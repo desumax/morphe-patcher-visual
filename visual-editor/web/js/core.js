@@ -11,6 +11,13 @@
  *
  * Any preference without an adapter falls back to its ordinary widget under "Misc".
  */
+import "./motion.js"; // runs first: the files keep their old order (tools/esm/convert.js)
+import { expose } from "./env.js";
+import { hook } from "./hooks.js";
+import { lifetime } from "./motion.js";
+import { SCN } from "./stories/kit.js";
+import { inVersion, availOk, OFF_LIST } from "./stories/version.js";
+import { DEMOS } from "./demos/gestures.js";
 "use strict";
 // Data, state and shared helpers: icons, screens, adapters, list designs, the component helper and the animation clock.
 // The editor is split into plain scripts loaded in order (see index.html); they share one global scope.
@@ -173,11 +180,13 @@ const GROUPS = [
   { id: "g_app", icon: "palette", title: "App", tabs: [["look", "App look"], ["snackbar", "Snackbar"], ["misc", "Miscellaneous"]] },
 ];
 let grouped = true; // tabs are the default layout; the menu toggle switches back to 24 screens
+function setGrouped(v) { return (grouped = v); } // set from another file
 const lastTab = {};
 const groupOf = id => GROUPS.find(g => g.tabs.some(([t]) => t === id)) || GROUPS[GROUPS.length - 1];
 // tabs follow Morphe's order unless they were rearranged (hold a tab, then drag it)
 let tabOrder = {};
-const tabsOf = g => { const base = g.tabs.filter(([t]) => SECTIONS.some(s => s.id === t)), o = tabOrder[g.id]; if (!o) return base; const pos = id => { const i = o.indexOf(id); return i < 0 ? 1e3 + base.findIndex(([t]) => t === id) : i; }; return [...base].sort((a, b) => pos(a[0]) - pos(b[0])); };
+function setTabOrder(v) { return (tabOrder = v); } // set from another file
+const tabsOf = g => { const base = g.tabs.filter(([t]) => SECTIONS.some(s => s.id === t)), o = tabOrder[g.id]; if (!o) return base; const pos = id => { const i = o.indexOf(id); return i < 0 ? 1e3 + base.findIndex(([t]) => t === id) : i; }; return base.toSorted((a, b) => pos(a[0]) - pos(b[0])); };
 
 // ------------------------------------------------------------------ adapters
 // Kinds mirror the proposed native adapters:
@@ -272,6 +281,10 @@ const KIND_NAME = { vis: "VisibilityPreview", overlay: "OverlayPreview", gesture
 
 // ------------------------------------------------------------------ state
 let CAT, PREF = {}, mode = "mod", section = "player", selected = null;
+function setSelected(v) { return (selected = v); } // set from another file
+function setModeValue(v) { return (mode = v); } // set from another file
+function setSection(v) { return (section = v); } // set from another file
+function setCAT(v) { return (CAT = v); } // set from another file
 // Setting values. THE ONE WAY a value changes is setPref(k, v) (or setPrefs for several): it records
 // the key in changedPrefs. In the app, every save sends exactly those keys to Morphe and empties
 // the set (app-post.js); the preview saves all its changed values to localStorage (boot.js). loadPrefs() is for values that come from outside (the
@@ -375,6 +388,7 @@ function classicParentsOk(k) {
   const okAny = !any.length || any.some(x => !!state[x.key]);
   return okRest && okAny;
 }
+hook("classicParentsOk", f => { classicParentsOk = f; }); // set from another file
 // Morphe leaves a few titles blank because the row is a drawing of its own
 const TITLE_FALLBACK = { morphe_swipe_zone_preview: "Press for Swipe zone preview", morphe_hide_aislist_attribution: "About AiSList" };
 // Morphe draws a few notes without a title (the AI channel and keyword filters' "about" texts); the row takes
@@ -402,6 +416,7 @@ const unitOf = k => {
 // "clean" is derived at runtime from Morphe's title, so renamed or new settings convert by themselves.
 // A setting it can't read (no title) keeps Morphe's look and is listed at the end of its screen.
 let design = "clean";
+function setDesign(v) { return (design = v); } // set from another file
 const CLEAN_RE = /^(hide|show|enable|disable)\s+(.+)$/i;
 const CLEAN_MODE = new Set(["morphe_native_snackbar"]);
 function cleanOf(k) {
@@ -463,17 +478,19 @@ const pb = (k, icon, o = {}) => C(k, `<div class="pbtn ${o.bg ? "ctrlbg" : ""}" 
 // preview loops), "scenario" (an Off / On comparison's lifetime), "steps" (the steps of the
 // comparison's current pass), "tut" and "tutPage" (the tutorial). Starting or stopping a track
 // cancels everything still queued on it, and a callback from an older run can never fire, so one
-// animation can't leak into, or cancel, the next one.
+// animation can't leak into, or cancel, the next one. Each run of a track is a lifetime (motion.js):
+// clock.life(name) also holds the run's frames, listeners and motions, which end with it.
 const clock = (() => {
   const tracks = {};
-  const tr = name => tracks[name] || (tracks[name] = { run: 0, ids: new Set() });
+  const tr = name => tracks[name] || (tracks[name] = { run: 0, life: lifetime() });
   const api = {
-    stop(name) { const t = tr(name); t.run++; t.ids.forEach(id => { clearTimeout(id); clearInterval(id); }); t.ids.clear(); return t.run; },
+    stop(name) { const t = tr(name); t.run++; t.life.dispose(); t.life = lifetime(); return t.run; },
     start(name) { return api.stop(name); },
     run: name => tr(name).run,
     alive: (name, run) => tr(name).run === run,
-    after(name, ms, fn) { const t = tr(name), run = t.run; const id = setTimeout(() => { t.ids.delete(id); if (t.run === run) fn(); }, ms); t.ids.add(id); return id; },
-    every(name, ms, fn) { const t = tr(name), run = t.run; const id = setInterval(() => { if (t.run === run) fn(); }, ms); t.ids.add(id); return id; },
+    life: name => tr(name).life,
+    after: (name, ms, fn) => tr(name).life.timeout(fn, ms),
+    every: (name, ms, fn) => tr(name).life.interval(fn, ms),
   };
   return api;
 })();
@@ -486,7 +503,7 @@ const clock = (() => {
 // In the app they are the phone's own system haptics (MorpheApp.haptic: crisp, and they follow the
 // phone's touch-feedback setting); an older app or a browser gets a short vibration instead. Only in
 // answer to the finger or a key: nothing buzzes on its own (a redraw, a demo, start-up), and two taps
-// closer than 30 ms are one. The haptic settings' demos keep their own longer buzz (scenarios.js buzz).
+// closer than 30 ms are one. The haptic settings' demos keep their own longer buzz (stories/kit.js buzz).
 let feelAct = 0, feelLast = 0;
 ["pointerdown", "pointermove", "keydown", "input"].forEach(t => addEventListener(t, e => { if (t !== "pointermove" || e.buttons) feelAct = performance.now(); }, { capture: true, passive: true }));
 const HAPTIC_MS = { toggle: 10, tick: 4, snap: 6, lock: 14, lift: 12 };
@@ -497,3 +514,43 @@ function tapFeel(kind) {
   try { if (window.MorpheApp && typeof MorpheApp.haptic === "function") { MorpheApp.haptic(kind); return; } } catch { /* an older app: vibrate */ }
   try { navigator.vibrate && navigator.vibrate(HAPTIC_MS[kind] || 8); } catch { /* not supported */ }
 }
+// Exports, and window access to this file's names as when it was a classic script (the checks and the
+// console use them, web/js/env.js). Generated by tools/esm/convert.js.
+export { P, I, esc, ART, AV, VIDEOS, thumb, av, SECTIONS, GROUPS, grouped, setGrouped, lastTab, groupOf, tabOrder,
+  setTabOrder, tabsOf, A, STALE_VALUES, hintOk, hintFailed, dropHints, def, STOCK, KIND_NAME, mode, selected, PREF,
+  section, CAT, setSelected, setModeValue, setSection, setCAT, changedPrefs, state, slid, setPref, setPrefs, loadPrefs,
+  ghosts, NEEDS, lentTo, LS, store, initialValue, defaults, changedOnly, isHideKey, stockOf, V, shown,
+  addCoveredParents, parentsOk, classicParentsOk, title, unitOf, design, setDesign, cleanOf, shownTitle, stateWord,
+  cleanBroken, NEG_WORD, OFF_CHOICE, toggleHTML, entryLabel, C, pb, clock, tapFeel };
+expose({ P: () => P, I: () => I, esc: () => esc, svgArt: () => svgArt, ART_LAKE: () => ART_LAKE,
+  ART_CITY: () => ART_CITY, ART: () => ART, AV: () => AV, VIDEOS: () => VIDEOS, thumb: () => thumb, av: () => av,
+  SECTIONS: () => SECTIONS, GROUPS: () => GROUPS, grouped: () => grouped, setGrouped: () => setGrouped,
+  lastTab: () => lastTab, groupOf: () => groupOf, tabOrder: () => tabOrder, setTabOrder: () => setTabOrder,
+  tabsOf: () => tabsOf, A: () => A, STALE_VALUES: () => STALE_VALUES, BROKEN: () => BROKEN, hintOk: () => hintOk,
+  hintFailed: () => hintFailed, dropHints: () => dropHints, def: () => def, STOCK: () => STOCK,
+  KIND_NAME: () => KIND_NAME, CAT: () => CAT, PREF: () => PREF, mode: () => mode, section: () => section,
+  selected: () => selected, setSelected: () => setSelected, setModeValue: () => setModeValue,
+  setSection: () => setSection, setCAT: () => setCAT, prefValues: () => prefValues, changedPrefs: () => changedPrefs,
+  state: () => state, slid: () => slid, setPref: () => setPref, setPrefs: () => setPrefs, loadPrefs: () => loadPrefs,
+  ghosts: () => ghosts, SEEKBAR_USERS: () => SEEKBAR_USERS, NEEDS: () => NEEDS, lentTo: () => lentTo, LS: () => LS,
+  store: () => store, COMPUTED_DEFAULTS: () => COMPUTED_DEFAULTS, initialValue: () => initialValue,
+  defaults: () => defaults, changedOnly: () => changedOnly, ad: () => ad, isHideKey: () => isHideKey,
+  stockOf: () => stockOf, V: () => V, shown: () => shown, COVERED_BY: () => COVERED_BY,
+  addCoveredParents: () => addCoveredParents, parentsOk: () => parentsOk, classicParentsOk: () => classicParentsOk,
+  TITLE_FALLBACK: () => TITLE_FALLBACK, title: () => title, unitCache: () => unitCache, unitOf: () => unitOf,
+  design: () => design, setDesign: () => setDesign, CLEAN_RE: () => CLEAN_RE, CLEAN_MODE: () => CLEAN_MODE,
+  cleanOf: () => cleanOf, shownTitle: () => shownTitle, stateWord: () => stateWord, cleanBroken: () => cleanBroken,
+  NEG_WORD: () => NEG_WORD, OFF_CHOICE: () => OFF_CHOICE, toggleHTML: () => toggleHTML, entryLabel: () => entryLabel,
+  C: () => C, pb: () => pb, clock: () => clock, feelAct: () => feelAct, feelLast: () => feelLast,
+  HAPTIC_MS: () => HAPTIC_MS, tapFeel: () => tapFeel },
+  { grouped: v => (grouped = v), setGrouped: v => (setGrouped = v), tabOrder: v => (tabOrder = v),
+  setTabOrder: v => (setTabOrder = v), hintFailed: v => (hintFailed = v), dropHints: v => (dropHints = v),
+  CAT: v => (CAT = v), PREF: v => (PREF = v), mode: v => (mode = v), section: v => (section = v),
+  selected: v => (selected = v), setSelected: v => (setSelected = v), setModeValue: v => (setModeValue = v),
+  setSection: v => (setSection = v), setCAT: v => (setCAT = v), slid: v => (slid = v), setPref: v => (setPref = v),
+  setPrefs: v => (setPrefs = v), loadPrefs: v => (loadPrefs = v), initialValue: v => (initialValue = v),
+  changedOnly: v => (changedOnly = v), stockOf: v => (stockOf = v), shown: v => (shown = v),
+  addCoveredParents: v => (addCoveredParents = v), parentsOk: v => (parentsOk = v),
+  classicParentsOk: v => (classicParentsOk = v), design: v => (design = v), setDesign: v => (setDesign = v),
+  cleanOf: v => (cleanOf = v), toggleHTML: v => (toggleHTML = v), entryLabel: v => (entryLabel = v), C: v => (C = v),
+  feelAct: v => (feelAct = v), feelLast: v => (feelLast = v), tapFeel: v => (tapFeel = v) });

@@ -1,54 +1,35 @@
 "use strict";
 // Rendering the settings list and tabs, search, and the restart prompt.
+import "./stories/ryd.js"; // runs first: the files keep their old order (tools/esm/convert.js)
+import { INAPP, expose } from "./env.js";
+import { hook } from "./hooks.js";
+import { $, textSwap, rowTexts, swapRowTexts, paint } from "./dom.js";
+import { motion } from "./motion.js";
+import { P, I, esc, SECTIONS, GROUPS, grouped, groupOf, tabsOf, A, KIND_NAME, section, mode, PREF, selected, CAT,
+  changedPrefs, state, setPref, setPrefs, ghosts, NEEDS, LS, store, defaults, changedOnly, stockOf, V, shown, parentsOk,
+  classicParentsOk, title, design, cleanOf, shownTitle, stateWord, cleanBroken, NEG_WORD, OFF_CHOICE, toggleHTML,
+  tapFeel } from "./core.js";
+import { SCENES } from "./scenes/shared.js";
+import { pickerOpen, fading, baseline, setPickerOpen, setReturnTo, setBaseline } from "./scenes/sections.js";
+import { flySub } from "./scenes/extras.js";
+import { SCN } from "./stories/kit.js";
+import { previewIsTablet, needsTablet, offDevice, evalRule, inYtVersion, inVersion, deviceWhy, OFF_LIST, entriesFor,
+  coerceVal } from "./stories/version.js";
+import { sbColor, inkOn } from "./stories/sponsorblock.js";
+import { stopScenario } from "./stories/section-order.js";
+import { stopDemo } from "./demos/engine.js";
+import { DEMOS, isAnimated } from "./demos/gestures.js";
+import { MEMBERS } from "./demos/more.js";
+import { buildMembers, DIRECT_PARENT, KIDS, PARENT_OF, kidVisible, sectionKeys, sectionOf,
+  placeLabel } from "./stories/members.js";
+import { snack, PROXY_K, touchSel, afterBusy, fitSums, fitRing, watchRing, wakeRings,
+  scrollRowIntoView } from "./interactions.js";
+import { select, sizeAnim, afterChange, ensureMod, coerce, goToSetting } from "./select.js";
+import { press, LONG, colorLive, askOrderReset, wheelHTML } from "./press.js";
+import { theme, UI_DESIGNS, glassTier, glassForced, GLASS_TIER_NAMES, uiOff, lensMap, lensInstance, motionLensOK,
+  lensFor, lensCopyOf, lensTint, lensItems, lensOver, glassSample, applyAppColors, applyLayout } from "./layout.js";
 
 // ------------------------------------------------------------------ rendering
-const $ = id => document.getElementById(id);
-// Every redraw of the editor's own UI goes through paint(), always in the same order:
-//   1. the new HTML is written;
-//   2. the mark passes run: they set classes, attributes and structure from the data only (greyed parts,
-//      hidden rows, merged groups) and never read a size or a style. The box is .painting while they run,
-//      which turns transitions off, so whatever they set is the element's first look and never plays;
-//   3. one style flush, then transitions are back on;
-//   4. back in the caller: measure (sizes, scroll positions), place, animate.
-// A class set after something read a style plays its transition: that was the Player icon style flash
-// (greyed parts faded on every redraw). Phones inside comparisons are not painted this way: their
-// stories draw and then change on purpose, on their own clock.
-// iOS-like value changes (Max, Nov 24, every design): a number or label that changes cross-fades, the old
-// text blurring away over the new one as it comes into focus. el already shows the new text; was is the old.
-// The old text is a short-lived copy laid exactly over el (placed, measured, corrected: the preview phone
-// is scaled), so nothing around it moves. Used by the list's descriptions and value readouts (renderList),
-// a slider's readout while it is dragged (press.js) and the screen's name in the top bar (renderBar).
-function textSwap(el, was, ms = 240) {
-  if (!el || !el.isConnected || was == null || was === el.textContent || GLIDE_REDUCED.matches) return;
-  if (el._tsGhost) { el._tsGhost.remove(); el._tsGhost = null; }
-  if (el.offsetWidth && el.parentElement) {
-    const g = el.cloneNode(false); g.textContent = was; g.removeAttribute("id"); g.removeAttribute("data-val-of"); g.setAttribute("aria-hidden", "true");
-    Object.assign(g.style, { position: "absolute", left: el.offsetLeft + "px", top: el.offsetTop + "px", width: el.offsetWidth + "px", margin: "0", pointerEvents: "none" });
-    el.after(g); el._tsGhost = g;
-    const er = el.getBoundingClientRect(), gr = g.getBoundingClientRect(), k = er.width / el.offsetWidth || 1;
-    g.style.left = el.offsetLeft + (er.left - gr.left) / k + "px"; g.style.top = el.offsetTop + (er.top - gr.top) / k + "px";
-    g.animate([{ opacity: 1, filter: "blur(0px)" }, { opacity: 0, filter: "blur(4px)" }], { duration: ms * .75, easing: "ease-in", fill: "forwards" })
-      .onfinish = () => { g.remove(); if (el._tsGhost === g) el._tsGhost = null; };
-  }
-  el.animate([{ opacity: 0, filter: "blur(4px)" }, { opacity: 1, filter: "blur(0px)" }], { duration: ms, easing: "ease-out" });
-}
-// a card's description and value readout, by setting, to compare after a redraw of the same screen
-const rowTexts = list => new Map([...list.querySelectorAll(".row[data-row]")].map(r => [r.dataset.row, [r.querySelector(":scope > .txt > .sum")?.textContent, r.querySelector(".ctl .val")?.textContent]]));
-function swapRowTexts(list, was) {
-  list.querySelectorAll(".row[data-row]").forEach(r => {
-    const w = was.get(r.dataset.row); if (!w) return;
-    textSwap(r.querySelector(":scope > .txt > .sum"), w[0]); textSwap(r.querySelector(".ctl .val"), w[1]);
-  });
-}
-function paint(el, html, ...marks) {
-  el.__cards = false; // drawn whole: paintList has nothing of its own to keep here
-  el.classList.add("painting");
-  el.innerHTML = html;
-  for (const m of marks) m(el);
-  void el.offsetHeight;
-  el.classList.remove("painting");
-  return el;
-}
 // The settings list's own paint (Nov 23 evening): the same steps as paint(), but a card whose markup is the
 // same as last time, and that nothing has touched since it was drawn, stays where it is. A tap used to
 // replace every card of the screen and lay all of them out again (most of a redraw's time); now only the
@@ -128,6 +109,7 @@ function renderBar() {
   if ((pickerOpen && !pickLeaving) || !$("pickGrid").firstChild) paintPicker(); else { pickDirty = true; clearTimeout(pickLater); pickLater = setTimeout(() => { if (pickDirty) paintPicker(); }, pickLeaving ? 900 : 400); }
 }
 let pickDirty = false, pickLater = 0, pickLeaving = false;
+function setPickLeaving(v) { return (pickLeaving = v); } // set from another file
 // No card shows as the current one until a screen has been opened from the menu (or search): Max, Nov 24,
 // the first open already had a card marked (app and web view alike)
 let menuChosen = false;
@@ -222,7 +204,7 @@ const markLast = (t, mark) => { if (!mark) return ampBreak(esc(t)); const m = /^
 const devMarkGroup = g => tabsOf(g).length && tabsOf(g).every(([id]) => DEV_DONE.has(id)) ? devMark(tabsOf(g)[0][0]) : "";
 // Click a title with the mouse to copy it in quotes ("Open advanced quality menu"), for writing feedback
 // faster. Only in the web preview (no MorpheApp bridge) and only for a mouse, so a phone never sees it.
-const DEV_WEB = typeof window.MorpheApp === "undefined";
+const DEV_WEB = typeof window.MorpheApp === "undefined" || window.MorpheApp.preview === true; // the App view counts as the web (env.js)
 function devCopy(t, x, y) {
   t = String(t).replace(/✓/g, "").replace(/\s+/g, " ").trim(); if (!t) return;
   const q = `"${t}"`, done = () => { const n = document.createElement("div"); n.className = "devcopy"; n.textContent = "Copied " + q; n.style.left = x + "px"; n.style.top = y + "px"; document.body.appendChild(n); setTimeout(() => n.remove(), 1100); };
@@ -318,6 +300,7 @@ function markTab(id) {
 // Screen menu order: Morphe's own order by default (its settings screens, then their sub-screens);
 // hold a card to drag it somewhere else. The custom order is saved; Reset order restores Morphe's.
 let customOrder = null, morpheOrder = [];
+function setCustomOrder(v) { return (customOrder = v); } // set from another file
 function computeMorpheOrder() {
   const titleOf = scr => scr || "~"; // the screen's id: its place in Morphe's list
   const rank = id => {
@@ -389,7 +372,7 @@ let pickFrom = null; // the button the screen menu grew out of (the pill, or App
 // growth at all, the menu is already in place (the app's Back swipe drew it behind the screen, Max Nov 25:
 // it popped in a second time, from whatever button the swipe started on)
 function setPicker(open, src) {
-  const was = pickerOpen; pickerOpen = open;
+  const was = pickerOpen; setPickerOpen(open);
   if (open && pickDirty) paintPicker(); // a change made in a screen, not drawn yet
   if (open && !was) { const t = cardTap && performance.now() - cardTap.t < 1500 && cardTap.el; pickFrom = src !== undefined ? src : t && t.matches("button") && !t.closest("#picker") ? t : $("secPill"); cardTap = null; }
   $("picker").classList.toggle("open", open); $("pickScrim").classList.toggle("open", open);
@@ -400,6 +383,7 @@ function setPicker(open, src) {
   document.documentElement.classList.toggle("pickopen", open);
   if (open) fitMenu();
 }
+hook("setPicker", f => { setPicker = f; }); // set from another file
 // The card menu fills its space without scrolling while screens are grouped into tabs (Max, Nov 24: on
 // a 6.8" phone it was a little longer than the screen; the web view's menu the same). The group cards take the height the rows under
 // them leave, split evenly, and their contents are zoomed to it: smaller on a shorter screen (or larger
@@ -490,8 +474,10 @@ if (window.ResizeObserver) new ResizeObserver(() => fitMenu()).observe($("picker
 if (document.fonts) { document.fonts.addEventListener("loadingdone", () => fitMenu()); document.fonts.ready.then(() => fitMenu()); } // words measured in the final font
 
 let stageHold = 0;
+function setStageHold(v) { return (stageHold = v); } // set from another file
 let renderCount = 0;
 let stageStale = false; // the preview skipped a redraw while a comparison covered it (select.js)
+function setStageStale(v) { return (stageStale = v); } // set from another file
 // One preview height (Max, Nov 25: the previews' heights differed from tab to tab). The player-type previews
 // (a 16:9 video: Player, SponsorBlock, Flying comments, Seekbar, Fullscreen, Captions, End screen) and Shorts
 // (a full phone screen) keep their own; every other preview is SCENE_H tall, the tallest of them before.
@@ -726,6 +712,7 @@ function listItems(k, from = V(k)) {
 // one switched to Show keeps its toggle until the editor reloads. The names are read from the description, of
 // the setting or of its parent, so a name Morphe adds there shows up on its own.
 let lchPeek = null; // a list name just tapped ({ k, name, t }): its menu picture marks where that item sits
+function setLchPeek(v) { return (lchPeek = v); } // set from another file
 const lchOff = {}; // names switched to Show in this visit that aren't Morphe's: their toggles stay
 // Menus whose filter takes the names of YouTube's own menu items, which Morphe's description does not list:
 // the items those menus really have (YouTube's English names). LayoutComponentsFilter: the Library / You
@@ -1052,7 +1039,7 @@ function runActionRow(k) {
   // In the app Morphe's own row runs instead (app-post.js); this is only reached on an app build that can't.
   // The App view's stand-in has no Morphe behind it (MorpheApp.preview): it gets the web's copy of Morphe's
   // dialog, as the preview does (Max, Nov 24: Import / Export only said "Update the visual editor patch").
-  const realApp = typeof INAPP !== "undefined" && INAPP && !(window.MorpheApp && MorpheApp.preview);
+  const realApp = INAPP && !(window.MorpheApp && MorpheApp.preview);
   if (a.run && !realApp) return a.run();
   if (realApp) { snack("Update the visual editor patch to use this"); return; }
   openDialog(`<div class="di">${I(a.icon)}</div><h2 id="dlgTitle">${esc(a.ask)}</h2><p>${esc(a.msg)}</p>
@@ -1103,7 +1090,7 @@ const AREAS = {
   player: [
     ["Top area", ["hide_collapse_button", "hide_autoplay_button", "hide_captions_button", "hide_cast_button", "hide_settings_button"]],
     ["Middle area", ["hide_player_previous_next_buttons"]],
-    // Morphe's own buttons sit in the bottom row, left of the Fullscreen button (scenes.js)
+    // Morphe's own buttons sit in the bottom row, left of the Fullscreen button (scenes/player.js)
     ["Bottom area", ["hide_fullscreen_button", "loop_video_button", "mute_video_button", "pip_button_overlay", "reload_video_button", "playlist_panel_button", "video_delay_button_overlay", "external_downloader_overlay_button",
       "copy_video_link_button", "playback_speed_dialog_button", "video_quality_dialog_button", "save_to_watch_later_button", "play_all_button", "fullscreen_video_scale_button"]],
     // the shading behind all three areas comes right after their boxes, before the Bottom area's cards (Max,
@@ -1517,6 +1504,8 @@ const foldingKids = new Map(); // sub-option groups still folding away: their ol
 // peekPar: a parent whose locked sub-settings are shown, locked, after a tap on its lock pill (Max, Nov 20:
 // the pill looked like a button and did nothing). Each one says what unlocks it.
 let peekKid = null, peekPar = null, lastOpen = new Set(), lastDis = { sec: null, keys: new Set() };
+function setPeekKid(v) { return (peekKid = v); } // set from another file
+function setPeekPar(v) { return (peekPar = v); } // set from another file
 const collapsed = new Set();
 function renderList() {
   if (searching) return renderSearch();
@@ -1568,13 +1557,7 @@ function renderList() {
     if (live.length) parts.push(shareCards(live));
     if (rest.length) { if (ordered.length) parts.push(`<div class="sechead" data-h="more">More settings<span class="nolive">No live preview or animation</span></div>`); parts.push(shareCards(rest.map(withKids))); }
   } else {
-    const groups = {};
-    for (const k of m.misc) {
-      if (PARENT_OF[k]) continue;
-      const p = PREF[k];
-      const g = (p.screenTitle || "Unplaced") + (p.subScreenTitle ? " › " + p.subScreenTitle : "");
-      (groups[g] = groups[g] || []).push(k);
-    }
+    const groups = Object.groupBy(m.misc.filter(k => !PARENT_OF[k]), k => (PREF[k].screenTitle || "Unplaced") + (PREF[k].subScreenTitle ? " › " + PREF[k].subScreenTitle : ""));
     for (const g of Object.keys(groups).sort()) parts.push(`<div class="gtitle" data-h="${esc(g)}">${esc(g)} · <span class="gn">${groups[g].length}</span></div>`, shareCards(groups[g].map(withKids)));
   }
   const list = $("list");
@@ -2353,6 +2336,7 @@ const stripUnlock = root => { root.querySelectorAll(".ulk, .lk7.go").forEach(e =
 
 // ------------------------------------------------------------------ search
 let searching = false, query = "";
+function setQuery(v) { return (query = v); } // set from another file
 // A search started on the screen menu and closed without opening a result goes back to the menu (Max,
 // Nov 24: it opened the screen of the last card used); search closes the menu while it is open.
 let searchFromMenu = false;
@@ -2428,8 +2412,9 @@ $("q").addEventListener("keydown", e => { if (e.key === "Escape") { query = ""; 
 // a setting this device leaves out has no row to open: its result stays, and its reason pulses
 function openResult(k) {
   if (offDevice(k)) { const r = $("list").querySelector(`[data-res="${k}"] .need`); if (r) r.animate([{ opacity: .35 }, { opacity: 1 }, { opacity: .35 }, { opacity: 1 }], { duration: 700 }); return; }
-  searchFromMenu = false; chooseCard(); setSearch(false); returnTo = null; goToSetting(k);
+  searchFromMenu = false; chooseCard(); setSearch(false); setReturnTo(null); goToSetting(k);
 }
+hook("openResult", f => { openResult = f; }); // set from another file
 // the tab a result belongs to; a setting left out on this device keeps the tab it would be in
 const resSection = k => offDevice(k) && A[k] && SECTIONS.some(s => s.id === A[k].section) ? A[k].section : sectionOf(k);
 
@@ -2502,6 +2487,7 @@ const pendingRestart = () => Object.keys(PREF).filter(k => PREF[k].rebootApp && 
 // it (the Back key, a timer, a popup opened from another popup) it springs up in place (CSS). Closing
 // finds the row again by its key when the list was redrawn meanwhile (a choice was made).
 let cardTap = null, cardOrigin = null, cardAnim = null;
+function setCardTap(v) { return (cardTap = v); } // set from another file
 // Nov 24 round 3 (Max: "too slow, increase animation by 50%"): 520 and 300 ms played 1.5x as fast
 const DLG_OPEN_MS = 350, DLG_CLOSE_MS = 200;
 document.addEventListener("pointerdown", e => {
@@ -2549,6 +2535,7 @@ function cardPlay(frames, o, done) {
 // What a dialog does when it is left without one of its buttons (the scrim, Back, Escape, or another dialog
 // taking its place): a question that was asked before a change counts as answered "no" (confirmChange).
 let dlgOnClose = null;
+function setDlgOnClose(v) { return (dlgOnClose = v); } // set from another file
 function dlgLeft() { const f = dlgOnClose; dlgOnClose = null; if (f) f(); }
 // o.low: the dialog sits under the preview, which stays in view and undimmed (the colour picker: the colour is
 // followed in the preview while it is picked)
@@ -2592,11 +2579,13 @@ function closeDialog() {
 function popFrom(el, src, open, done, spring = "--spring") {
   const r = !GLIDE_REDUCED.matches && el && el.isConnected && src && src.isConnected && src.getBoundingClientRect();
   if (!r || r.width < 4 || r.height < 4) { if (done) done(); return null; }
-  if (el._pop) el._pop.cancel();
-  el.style.transition = "none"; el.style.transformOrigin = "50% 50%"; // cardFrames scales about the middle
-  const [from, to] = cardFrames(el, r);
-  const a = el._pop = el.animate(open ? [{ ...from, opacity: 0 }, { offset: .25, opacity: 1 }, { ...to, opacity: 1 }] : [{ ...to, opacity: 1 }, { offset: .55, opacity: .85 }, { ...from, opacity: 0 }],
-    { duration: open ? DLG_OPEN_MS : DLG_CLOSE_MS, easing: open ? cssVar(spring) || cssVar("--spring") || "ease-out" : "cubic-bezier(.4, 0, .2, 1)" });
+  // one motion per popup (motion.js): a pop still running hands over where it is now, and the new one is
+  // measured once it has stopped
+  const a = el._pop = motion.play(el, "pop", () => {
+    el.style.transition = "none"; el.style.transformOrigin = "50% 50%"; // cardFrames scales about the middle
+    const [from, to] = cardFrames(el, r);
+    return open ? [{ ...from, opacity: 0 }, { offset: .25, opacity: 1 }, { ...to, opacity: 1 }] : [{ ...to, opacity: 1 }, { offset: .55, opacity: .85 }, { ...from, opacity: 0 }];
+  }, { duration: open ? DLG_OPEN_MS : DLG_CLOSE_MS, easing: open ? cssVar(spring) || cssVar("--spring") || "ease-out" : "cubic-bezier(.4, 0, .2, 1)" });
   const reset = () => { el._pop = null; el.style.transition = el.style.transformOrigin = ""; };
   a.onfinish = () => { if (el._pop !== a) return; reset(); if (done) done(); };
   a.oncancel = () => { if (el._pop === a) reset(); };
@@ -2609,7 +2598,7 @@ function popFrom(el, src, open, done, spring = "--spring") {
 const pendingList = keys => `<ul>${keys.map(k => `<li>${esc(shownTitle(k))}</li>`).join("")}</ul>`;
 const nSettings = n => `${n} setting${n > 1 ? "s" : ""}`;
 const leaveHost = {
-  restart() { $("restarting").classList.add("on"); setTimeout(() => { baseline = { ...state }; storeBaseline(); savedPending(null); renderBar(); $("restarting").classList.remove("on"); snack("YouTube restarted. All changes are applied."); }, 1400); },
+  restart() { $("restarting").classList.add("on"); setTimeout(() => { setBaseline({ ...state }); storeBaseline(); savedPending(null); renderBar(); $("restarting").classList.remove("on"); snack("YouTube restarted. All changes are applied."); }, 1400); },
   saveForLater() { savedPending(pendingRestart()); webLeave("Saved. They apply the next time YouTube restarts"); },
   reset(leaving) { for (const k of pendingRestart()) setPref(k, baseline[k]); savedPending(null); commit(); if (leaving) webLeave("Changes reset"); else snack("Changes reset"); },
 };
@@ -2783,6 +2772,7 @@ $("btnReset").onclick = () => {
 };
 // hide the top bar while scrolling down, show it again on the way up
 var progScrollUntil = 0;
+function setProgScrollUntil(v) { return (progScrollUntil = v); } // set from another file
 // Tablets and desktops have room to spare, so there the bar always stays (phone portrait and
 // landscape still hide it). Based on the app's own size, so the in-app WebView follows the device.
 const barStays = () => { const a = $("app"); return a.clientWidth >= 600 && a.clientHeight >= 600; };
@@ -2861,3 +2851,171 @@ window.addEventListener("resize", () => { if (barStays()) $("app").classList.rem
   }, { passive: true });
 }
 $("dlg").addEventListener("click", e => { if (e.target.id === "dlg") closeDialog(); });
+// Exports, and window access to this file's names as when it was a classic script (the checks and the
+// console use them, web/js/env.js). Generated by tools/esm/convert.js.
+export { renderBar, pickDirty, setPickLeaving, chooseCard, groupTogglePut, paintPicker, markTab, customOrder,
+  setCustomOrder, applyOrder, pickSuppress, setPicker, stageHold, setStageHold, renderCount, stageStale, setStageStale,
+  renderStage, hugWidth, sameVal, listNumeric, listJSON, listItems, lchPeek, setLchPeek, inlineSwOf, listChoose,
+  listAdd, listRemove, listSet, needText, unmetClauses, blockerOf, availKeys, dependsOn, choiceDialog, colCss, colorPop,
+  runActionRow, FILE_PICK, slideLine, pickedFiles, lastOpen, peekKid, peekPar, setPeekKid, setPeekPar, collapsed,
+  renderList, syncLocked, fitOpts, GLIDE_STYLES, glideStyle, setGlideStyle, GLIDE_REDUCED, glideStop, toggleGlide,
+  modeButtons, pickSnap, pickGlide, optSnap, optGlide, unlockFx, searching, setQuery, setSearch, openResult,
+  renderInspector, renderAll, commit, pendingRestart, setCardTap, DLG_OPEN_MS, cssVar, setDlgOnClose, openDialog,
+  closeDialog, popFrom, leaveHost, restartDialog, pendingDialog, designPopup, seg3, seg3Snap, placeSeg3, dialogBody,
+  confirmedKeys, confirmChange, borrowed, borrowPopup, progScrollUntil, setProgScrollUntil, barStays };
+expose({ listTouched: () => listTouched, cardOf: () => cardOf, listNote: () => listNote, fitLinesRaf: () => fitLinesRaf,
+  listSeen: () => listSeen, listQuiet: () => listQuiet, cardKey: () => cardKey, srcKey: () => srcKey,
+  lockedCard: () => lockedCard, paintList: () => paintList, secInfo: () => secInfo, renderBar: () => renderBar,
+  pickDirty: () => pickDirty, pickLater: () => pickLater, pickLeaving: () => pickLeaving,
+  setPickLeaving: () => setPickLeaving, menuChosen: () => menuChosen, chooseCard: () => chooseCard,
+  markCurrent: () => markCurrent, groupToggle: () => groupToggle, groupTogglePut: () => groupTogglePut,
+  paintPicker: () => paintPicker, ICON_INK: () => ICON_INK, inkOffset: () => inkOffset, centreIcons: () => centreIcons,
+  DEV_DONE: () => DEV_DONE, NO_PREVIEW_OK: () => NO_PREVIEW_OK, devMark: () => devMark, ampBreak: () => ampBreak,
+  markLast: () => markLast, devMarkGroup: () => devMarkGroup, DEV_WEB: () => DEV_WEB, devCopy: () => devCopy,
+  tourKeys: () => tourKeys, tourAt: () => tourAt, tourGo: () => tourGo, tourLabel: () => tourLabel,
+  tourOpen: () => tourOpen, renderTabs: () => renderTabs, markTab: () => markTab, customOrder: () => customOrder,
+  morpheOrder: () => morpheOrder, setCustomOrder: () => setCustomOrder, computeMorpheOrder: () => computeMorpheOrder,
+  applyOrder: () => applyOrder, pickDrag: () => pickDrag, pickSuppress: () => pickSuppress,
+  endPickDrag: () => endPickDrag, pickFrom: () => pickFrom, setPicker: () => setPicker, MENU_ZOOM: () => MENU_ZOOM,
+  GTS_MAX: () => GTS_MAX, GTS_MIN: () => GTS_MIN, fitMenu: () => fitMenu, FIT_WORDS: () => FIT_WORDS,
+  fitCtx: () => fitCtx, fitWords: () => fitWords, fitRaf: () => fitRaf, fitMenuSoon: () => fitMenuSoon,
+  stageHold: () => stageHold, setStageHold: () => setStageHold, renderCount: () => renderCount,
+  stageStale: () => stageStale, setStageStale: () => setStageStale, SCENE_H: () => SCENE_H, ownHeight: () => ownHeight,
+  renderStage: () => renderStage, FLY_ROW: () => FLY_ROW, FLY_MS: () => FLY_MS, flyTransition: () => flyTransition,
+  FIXED_SEL: () => FIXED_SEL, fillFingers: () => fillFingers, markFixed: () => markFixed, MARGINS: () => MARGINS,
+  hugComponents: () => hugComponents, hugsNarrow: () => hugsNarrow, hugWidth: () => hugWidth,
+  stateChip: () => stateChip, summaryFor: () => summaryFor, namedKid: () => namedKid,
+  typedLinesOut: () => typedLinesOut, cleanSum: () => cleanSum, FMT_FILL: () => FMT_FILL, fmtSum: () => fmtSum,
+  RANGES: () => RANGES, sameVal: () => sameVal, controlFor: () => controlFor, LIST_MAX: () => LIST_MAX,
+  wordLine: () => wordLine, isListBox: () => isListBox, listNumeric: () => listNumeric, listJSON: () => listJSON,
+  jsonEntries: () => jsonEntries, listItems: () => listItems, lchPeek: () => lchPeek, setLchPeek: () => setLchPeek,
+  lchOff: () => lchOff, LIST_NAMES: () => LIST_NAMES, LIST_SWITCHES: () => LIST_SWITCHES, inlineSwOf: () => inlineSwOf,
+  listNames: () => listNames, listChoices: () => listChoices, listChoose: () => listChoose, listBox: () => listBox,
+  listFlip: () => listFlip, listNope: () => listNope, listAdd: () => listAdd, listAdd0: () => listAdd0,
+  listRemove: () => listRemove, listRemove0: () => listRemove0, listSet: () => listSet, whereOf: () => whereOf,
+  shortNeed: () => shortNeed, needText: () => needText, splitAnd: () => splitAnd, unmetClauses: () => unmetClauses,
+  clauseText: () => clauseText, blockerOf: () => blockerOf, availKeys: () => availKeys, dependsOn: () => dependsOn,
+  borrowedParent: () => borrowedParent, ACTION_ROWS: () => ACTION_ROWS, IE_KINDS: () => IE_KINDS, ieKeys: () => ieKeys,
+  exportText: () => exportText, importText: () => importText, SEL_ENTS: () => SEL_ENTS,
+  choiceDialog: () => choiceDialog, isColor: () => isColor, colCss: () => colCss, hsv2rgb: () => hsv2rgb,
+  rgb2hsv: () => rgb2hsv, hex2: () => hex2, colorPop: () => colorPop, importExportDialog: () => importExportDialog,
+  actionFor: () => actionFor, runActionRow: () => runActionRow, linkFor: () => linkFor, deepKidPill: () => deepKidPill,
+  peeking: () => peeking, kidLock: () => kidLock, COMPACT_MIN: () => COMPACT_MIN, lastWord: () => lastWord,
+  compactWord: () => compactWord, dropWord: () => dropWord, withWord: () => withWord, AREAS: () => AREAS,
+  AREA_WORDS: () => AREA_WORDS, areaTitle: () => areaTitle, FAMILY: () => FAMILY, AREA_BOX: () => AREA_BOX,
+  AREA_OVER: () => AREA_OVER, boxable: () => boxable, gatherAreas: () => gatherAreas, areaCard: () => areaCard,
+  FILE_PICK: () => FILE_PICK, FIT_LINE: () => FIT_LINE, overflows: () => overflows, PACK_COLS: () => PACK_COLS,
+  packCols: () => packCols, fitLines: () => fitLines, MQ_FADE: () => MQ_FADE, mqLast: () => mqLast,
+  slideLine: () => slideLine, resumeSlide: () => resumeSlide, rowTitle: () => rowTitle, soleList: () => soleList,
+  lresetHTML: () => lresetHTML, rowHTML: () => rowHTML, twinTitled: () => twinTitled, OVER_AWAY: () => OVER_AWAY,
+  subTwins: () => subTwins, subTwinsOf: () => subTwinsOf, subTwin: () => subTwin, overOf: () => overOf,
+  shareCards: () => shareCards, ttlHTML: () => ttlHTML, posCache: () => posCache, LAYOUT: () => LAYOUT,
+  stagePositions: () => stagePositions, byPosition: () => byPosition, RELATED: () => RELATED, relate: () => relate,
+  NEXT_TO: () => NEXT_TO, keepTogether: () => keepTogether, condOf: () => condOf, alike: () => alike,
+  placeDependents: () => placeDependents, swKey: () => swKey, lastVis: () => lastVis, pickedFiles: () => pickedFiles,
+  KID_TURN_MS: () => KID_TURN_MS, foldingKids: () => foldingKids, peekKid: () => peekKid, peekPar: () => peekPar,
+  lastOpen: () => lastOpen, lastDis: () => lastDis, setPeekKid: () => setPeekKid, setPeekPar: () => setPeekPar,
+  collapsed: () => collapsed, renderList: () => renderList, unlockMorph: () => unlockMorph, lastGone: () => lastGone,
+  syncLocked: () => syncLocked, optCtx: () => optCtx, pillsMeasure: () => pillsMeasure, fitPills: () => fitPills,
+  fitOpts: () => fitOpts, GLIDE_STYLES: () => GLIDE_STYLES, glideStyle: () => glideStyle,
+  setGlideStyle: () => setGlideStyle, GLIDE_REDUCED: () => GLIDE_REDUCED, gSpring: () => gSpring, gLerp: () => gLerp,
+  GLIDE_MOTION: () => GLIDE_MOTION, rimParts: () => rimParts, gooFilter: () => gooFilter, gRect: () => gRect,
+  glideNow: () => glideNow, GLIDE_HANDOFF: () => GLIDE_HANDOFF, GLIDE_LAND: () => GLIDE_LAND,
+  GLIDE_TAG: () => GLIDE_TAG, fillPaint: () => fillPaint, settledPaint: () => settledPaint, glideStop: () => glideStop,
+  settled: () => settled, settledBg: () => settledBg, settledRim: () => settledRim, INK_STRIP: () => INK_STRIP,
+  inkPrep: () => inkPrep, inkRun: () => inkRun, inkClear: () => inkClear, glideRun: () => glideRun,
+  thumbBox: () => thumbBox, toggleGlide: () => toggleGlide, modeButtons: () => modeButtons, pickSnap: () => pickSnap,
+  pickGlide: () => pickGlide, optFrom: () => optFrom, optSnap: () => optSnap, optGlide: () => optGlide,
+  OPT_PAD: () => OPT_PAD, LCHIP_CHROME: () => LCHIP_CHROME, hideLocked: () => hideLocked, HEADS: () => HEADS,
+  isOut: () => isOut, headId: () => headId, shownHeads: () => shownHeads, headBody: () => headBody,
+  syncHeads: () => syncHeads, syncGroups: () => syncGroups, foldAway: () => foldAway,
+  mergeZonePreview: () => mergeZonePreview, ULK_MS: () => ULK_MS, unlocking: () => unlocking, ulkBatch: () => ulkBatch,
+  unlockBatch: () => unlockBatch, unlockFx: () => unlockFx, unlockPlan: () => unlockPlan,
+  carryUnlocks: () => carryUnlocks, LOCK_SVG: () => LOCK_SVG, LOCK_COVER: () => LOCK_COVER, withLock: () => withLock,
+  lockHost: () => lockHost, lockOpening: () => lockOpening, lockClosed: () => lockClosed,
+  stripUnlock: () => stripUnlock, searching: () => searching, query: () => query, setQuery: () => setQuery,
+  searchFromMenu: () => searchFromMenu, setSearch: () => setSearch, SEARCH_LITTLE: () => SEARCH_LITTLE,
+  SEARCH_SAME: () => SEARCH_SAME, searchStem: () => searchStem, searchStems: () => searchStems,
+  searchTerms: () => searchTerms, renderSearch: () => renderSearch, openResult: () => openResult,
+  resSection: () => resSection, renderInspector: () => renderInspector, selectPre: () => selectPre,
+  renderAll: () => renderAll, commit: () => commit, pendingRestart: () => pendingRestart, cardTap: () => cardTap,
+  cardOrigin: () => cardOrigin, cardAnim: () => cardAnim, setCardTap: () => setCardTap, DLG_OPEN_MS: () => DLG_OPEN_MS,
+  DLG_CLOSE_MS: () => DLG_CLOSE_MS, cssVar: () => cssVar, cardRect: () => cardRect, cardFrames: () => cardFrames,
+  cardStop: () => cardStop, cardPlay: () => cardPlay, dlgOnClose: () => dlgOnClose, setDlgOnClose: () => setDlgOnClose,
+  dlgLeft: () => dlgLeft, openDialog: () => openDialog, closeDialog: () => closeDialog, popFrom: () => popFrom,
+  pendingList: () => pendingList, nSettings: () => nSettings, leaveHost: () => leaveHost, webLeave: () => webLeave,
+  savedPending: () => savedPending, resetConfirm: () => resetConfirm, restartDialog: () => restartDialog,
+  pendingDialog: () => pendingDialog, DESIGN_SAMPLE: () => DESIGN_SAMPLE, LIST_DESIGNS: () => LIST_DESIGNS,
+  designPreview: () => designPreview, designPopup: () => designPopup, seg3: () => seg3, seg3From: () => seg3From,
+  seg3Snap: () => seg3Snap, placeSeg3: () => placeSeg3, storeBaseline: () => storeBaseline,
+  dialogBody: () => dialogBody, confirmedKeys: () => confirmedKeys, confirmChange: () => confirmChange,
+  borrowed: () => borrowed, borrowPopup: () => borrowPopup, changedKeys: () => changedKeys,
+  screenChanges: () => screenChanges, allChanges: () => allChanges, doReset: () => doReset,
+  progScrollUntil: () => progScrollUntil, setProgScrollUntil: () => setProgScrollUntil, barStays: () => barStays },
+  { fitLinesRaf: v => (fitLinesRaf = v), listQuiet: v => (listQuiet = v), paintList: v => (paintList = v),
+  renderBar: v => (renderBar = v), pickDirty: v => (pickDirty = v), pickLater: v => (pickLater = v),
+  pickLeaving: v => (pickLeaving = v), setPickLeaving: v => (setPickLeaving = v), menuChosen: v => (menuChosen = v),
+  paintPicker: v => (paintPicker = v), inkOffset: v => (inkOffset = v), centreIcons: v => (centreIcons = v),
+  devCopy: v => (devCopy = v), tourKeys: v => (tourKeys = v), tourAt: v => (tourAt = v), tourGo: v => (tourGo = v),
+  tourLabel: v => (tourLabel = v), tourOpen: v => (tourOpen = v), renderTabs: v => (renderTabs = v),
+  markTab: v => (markTab = v), customOrder: v => (customOrder = v), morpheOrder: v => (morpheOrder = v),
+  setCustomOrder: v => (setCustomOrder = v), computeMorpheOrder: v => (computeMorpheOrder = v),
+  applyOrder: v => (applyOrder = v), pickDrag: v => (pickDrag = v), pickSuppress: v => (pickSuppress = v),
+  endPickDrag: v => (endPickDrag = v), pickFrom: v => (pickFrom = v), setPicker: v => (setPicker = v),
+  fitMenu: v => (fitMenu = v), fitCtx: v => (fitCtx = v), fitWords: v => (fitWords = v), fitRaf: v => (fitRaf = v),
+  stageHold: v => (stageHold = v), setStageHold: v => (setStageHold = v), renderCount: v => (renderCount = v),
+  stageStale: v => (stageStale = v), setStageStale: v => (setStageStale = v), renderStage: v => (renderStage = v),
+  flyTransition: v => (flyTransition = v), markFixed: v => (markFixed = v), hugComponents: v => (hugComponents = v),
+  hugsNarrow: v => (hugsNarrow = v), hugWidth: v => (hugWidth = v), stateChip: v => (stateChip = v),
+  summaryFor: v => (summaryFor = v), typedLinesOut: v => (typedLinesOut = v), cleanSum: v => (cleanSum = v),
+  fmtSum: v => (fmtSum = v), controlFor: v => (controlFor = v), jsonEntries: v => (jsonEntries = v),
+  listItems: v => (listItems = v), lchPeek: v => (lchPeek = v), setLchPeek: v => (setLchPeek = v),
+  listNames: v => (listNames = v), listChoices: v => (listChoices = v), listChoose: v => (listChoose = v),
+  listBox: v => (listBox = v), listFlip: v => (listFlip = v), listNope: v => (listNope = v),
+  listAdd: v => (listAdd = v), listAdd0: v => (listAdd0 = v), listRemove: v => (listRemove = v),
+  listRemove0: v => (listRemove0 = v), listSet: v => (listSet = v), shortNeed: v => (shortNeed = v),
+  needText: v => (needText = v), splitAnd: v => (splitAnd = v), unmetClauses: v => (unmetClauses = v),
+  clauseText: v => (clauseText = v), blockerOf: v => (blockerOf = v), exportText: v => (exportText = v),
+  importText: v => (importText = v), choiceDialog: v => (choiceDialog = v), rgb2hsv: v => (rgb2hsv = v),
+  colorPop: v => (colorPop = v), importExportDialog: v => (importExportDialog = v), actionFor: v => (actionFor = v),
+  runActionRow: v => (runActionRow = v), linkFor: v => (linkFor = v), deepKidPill: v => (deepKidPill = v),
+  compactWord: v => (compactWord = v), areaTitle: v => (areaTitle = v), FAMILY: v => (FAMILY = v),
+  AREA_BOX: v => (AREA_BOX = v), AREA_OVER: v => (AREA_OVER = v), gatherAreas: v => (gatherAreas = v),
+  areaCard: v => (areaCard = v), packCols: v => (packCols = v), fitLines: v => (fitLines = v),
+  mqLast: v => (mqLast = v), slideLine: v => (slideLine = v), resumeSlide: v => (resumeSlide = v),
+  rowTitle: v => (rowTitle = v), rowHTML: v => (rowHTML = v), subTwins: v => (subTwins = v),
+  subTwinsOf: v => (subTwinsOf = v), shareCards: v => (shareCards = v), ttlHTML: v => (ttlHTML = v),
+  posCache: v => (posCache = v), stagePositions: v => (stagePositions = v), byPosition: v => (byPosition = v),
+  relate: v => (relate = v), keepTogether: v => (keepTogether = v), placeDependents: v => (placeDependents = v),
+  lastVis: v => (lastVis = v), peekKid: v => (peekKid = v), peekPar: v => (peekPar = v), lastOpen: v => (lastOpen = v),
+  lastDis: v => (lastDis = v), setPeekKid: v => (setPeekKid = v), setPeekPar: v => (setPeekPar = v),
+  renderList: v => (renderList = v), unlockMorph: v => (unlockMorph = v), lastGone: v => (lastGone = v),
+  syncLocked: v => (syncLocked = v), optCtx: v => (optCtx = v), pillsMeasure: v => (pillsMeasure = v),
+  fitPills: v => (fitPills = v), fitOpts: v => (fitOpts = v), glideStyle: v => (glideStyle = v),
+  setGlideStyle: v => (setGlideStyle = v), gSpring: v => (gSpring = v), rimParts: v => (rimParts = v),
+  gooFilter: v => (gooFilter = v), gRect: v => (gRect = v), glideNow: v => (glideNow = v),
+  fillPaint: v => (fillPaint = v), settledPaint: v => (settledPaint = v), glideStop: v => (glideStop = v),
+  settled: v => (settled = v), settledBg: v => (settledBg = v), settledRim: v => (settledRim = v),
+  inkPrep: v => (inkPrep = v), inkRun: v => (inkRun = v), inkClear: v => (inkClear = v), glideRun: v => (glideRun = v),
+  thumbBox: v => (thumbBox = v), toggleGlide: v => (toggleGlide = v), modeButtons: v => (modeButtons = v),
+  pickSnap: v => (pickSnap = v), pickGlide: v => (pickGlide = v), optFrom: v => (optFrom = v),
+  optSnap: v => (optSnap = v), optGlide: v => (optGlide = v), hideLocked: v => (hideLocked = v),
+  headBody: v => (headBody = v), syncHeads: v => (syncHeads = v), foldAway: v => (foldAway = v),
+  mergeZonePreview: v => (mergeZonePreview = v), ulkBatch: v => (ulkBatch = v), unlockBatch: v => (unlockBatch = v),
+  unlockFx: v => (unlockFx = v), unlockPlan: v => (unlockPlan = v), carryUnlocks: v => (carryUnlocks = v),
+  lockOpening: v => (lockOpening = v), searching: v => (searching = v), query: v => (query = v),
+  setQuery: v => (setQuery = v), searchFromMenu: v => (searchFromMenu = v), setSearch: v => (setSearch = v),
+  searchTerms: v => (searchTerms = v), renderSearch: v => (renderSearch = v), openResult: v => (openResult = v),
+  renderInspector: v => (renderInspector = v), selectPre: v => (selectPre = v), renderAll: v => (renderAll = v),
+  commit: v => (commit = v), cardTap: v => (cardTap = v), cardOrigin: v => (cardOrigin = v),
+  cardAnim: v => (cardAnim = v), setCardTap: v => (setCardTap = v), cardRect: v => (cardRect = v),
+  cardFrames: v => (cardFrames = v), cardStop: v => (cardStop = v), cardPlay: v => (cardPlay = v),
+  dlgOnClose: v => (dlgOnClose = v), setDlgOnClose: v => (setDlgOnClose = v), dlgLeft: v => (dlgLeft = v),
+  openDialog: v => (openDialog = v), closeDialog: v => (closeDialog = v), popFrom: v => (popFrom = v),
+  webLeave: v => (webLeave = v), savedPending: v => (savedPending = v), resetConfirm: v => (resetConfirm = v),
+  restartDialog: v => (restartDialog = v), pendingDialog: v => (pendingDialog = v),
+  designPreview: v => (designPreview = v), designPopup: v => (designPopup = v), seg3From: v => (seg3From = v),
+  seg3Snap: v => (seg3Snap = v), placeSeg3: v => (placeSeg3 = v), storeBaseline: v => (storeBaseline = v),
+  dialogBody: v => (dialogBody = v), confirmChange: v => (confirmChange = v), borrowPopup: v => (borrowPopup = v),
+  doReset: v => (doReset = v), progScrollUntil: v => (progScrollUntil = v),
+  setProgScrollUntil: v => (setProgScrollUntil = v) });

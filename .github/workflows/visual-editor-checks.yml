@@ -45,12 +45,21 @@ jobs:
       # in a folder of its own, so the patcher's own packages are not installed
       - name: Install Playwright and Chromium
         run: |
-          npm install --prefix "$RUNNER_TEMP/pw" --no-package-lock playwright@1.63.0 @fontsource/roboto@5.1.0
+          npm install --prefix "$RUNNER_TEMP/pw" --no-package-lock playwright@1.63.0 @fontsource/roboto@5.1.0 espree@11.2.0 eslint-scope@9.1.2
           "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium
           echo "NODE_PATH=$RUNNER_TEMP/pw/node_modules" >> "$GITHUB_ENV"
 
       - name: Changelog check (each release its own entry in Manager)
         run: python visual-editor/tools/check_changelog.py
+
+      # the files are ES modules: every import and export is generated from what the files use
+      - name: Module imports and exports up to date
+        working-directory: visual-editor
+        run: |
+          node tools/esm/xref.js --check
+          node tools/esm/convert.js --check
+          node tools/esm/navstate.js
+          node tools/esm/waits.js
 
       - name: Regression checks
         working-directory: visual-editor

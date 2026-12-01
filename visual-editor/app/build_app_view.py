@@ -38,7 +38,9 @@ window.MorpheApp = {
 </script>
 """
 page = (app / "index.html").read_text(encoding="utf-8")
-page = page.replace('<script src="js/app-pre.js"></script>', STUB + '<script src="js/app-pre.js"></script>', 1)
+# A classic script: it runs while the page is read, before any of the editor's files (ES modules run
+# after); preview: true keeps the files that ran before app-pre.js treating the page as the web (env.js).
+page = page.replace('<link rel="modulepreload" href="js/app-pre.js">', STUB + '<link rel="modulepreload" href="js/app-pre.js">', 1)
 assert "window.MorpheApp" in page
 (app / "index.html").write_text(page, encoding="utf-8")
 shutil.copy2(HERE / "appview.html", out / "appview.html")

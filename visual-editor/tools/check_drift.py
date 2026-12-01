@@ -24,12 +24,12 @@ WEB_JS = Path(__file__).resolve().parent.parent / "web" / "js"
 cat = json.load(open(sys.argv[1], encoding="utf-8"))
 keys = {p["key"] for p in cat["preferences"]}
 # Rows the editor adds itself (boot.js): SponsorBlock's segment categories, built by Morphe in code.
-scen = (WEB_JS / "scenarios.js").read_text(encoding="utf-8")
+scen = (WEB_JS / "stories" / "sponsorblock.js").read_text(encoding="utf-8")
 m = re.search(r"const SB_CATS = (\[.*?\]);", scen)
 keys |= {"morphe_sb_" + c[0] for c in json.loads(m.group(1))} if m else set()
 
 named, prefixes = {}, {}
-for f in sorted(WEB_JS.glob("*.js")):
+for f in sorted(WEB_JS.rglob("*.js")):
     for hit in re.finditer(r"""["'`](morphe_[a-z0-9_]+)["'`]""", f.read_text(encoding="utf-8")):
         k = hit.group(1)
         (prefixes if k.endswith("_") else named).setdefault(k, set()).add(f.name)
@@ -43,7 +43,7 @@ for p in cat["preferences"]:
     if isinstance(p.get("default"), str): values.add(p["default"])
 NOT_VALUES = {"HDR", "SDR", "FHD", "SELECT"} # words drawn in the preview, not list values
 literals = {}
-for f in sorted(WEB_JS.glob("*.js")):
+for f in sorted(WEB_JS.rglob("*.js")):
     if f.name == "iconstyles.js": continue
     for hit in re.finditer(r"""["'`]([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*)["'`]""", f.read_text(encoding="utf-8")):
         if len(hit.group(1)) > 2: literals.setdefault(hit.group(1), set()).add(f.name)
