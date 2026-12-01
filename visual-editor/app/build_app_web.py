@@ -35,15 +35,15 @@ if not html.lstrip().lower().startswith("<!doctype"):
 # The app layer runs around boot.js: app-post.js is the page's entry and imports app-pre.js, then boot.js
 # (tools/esm/convert.js), so they run tutorial.js, app-pre.js, boot.js, app-post.js, as before.
 html = html.replace('<script type="module" src="js/boot.js"></script>',
-                    '<link rel="modulepreload" href="js/app-pre.js">\n<link rel="modulepreload" href="js/boot.js">\n<script type="module" src="js/app-post.js"></script>', 1)
+                    '<link rel="modulepreload" href="js/app-pre.js">\n<link rel="modulepreload" href="js/boot.js"><link rel="modulepreload" href="js/nav.js">\n<script type="module" src="js/app-post.js"></script>', 1)
 assert "js/app-pre.js" in html, "boot.js script tag not found"
 (out / "index.html").write_text(html, encoding="utf-8")
 for f in (WEB / "js").rglob("*.js"):  # with its folders (js/scenes/)
     dst = out / "js" / f.relative_to(WEB / "js")
     dst.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(f, dst)
-shutil.copy2(HERE / "app-pre.js", out / "js" / "app-pre.js")
-shutil.copy2(HERE / "app-post.js", out / "js" / "app-post.js")
+for f in ("app-pre.js", "nav.js", "app-post.js"):  # the app layer (nav.js: where the page is, imported by app-post.js)
+    shutil.copy2(HERE / f, out / "js" / f)
 shutil.copy2(HERE / "app.css", out / "app.css")
 cat = json.loads((WEB / "catalogue.json").read_text(encoding="utf-8"))
 (out / "catalogue.json").write_text(json.dumps(cat, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")

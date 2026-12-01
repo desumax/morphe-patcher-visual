@@ -183,7 +183,7 @@ if (INAPP) {
     applyLive(cat);
     // the installed YouTube version picks the preview's layout (the newest one at or below it)
     if (Array.isArray(cat.youtubeVersions) && cat.youtubeVersions.length && LIVE.version) {
-      const vs = cat.youtubeVersions.slice().sort((a, b) => cmpV(b.version, a.version));
+      const vs = cat.youtubeVersions.toSorted((a, b) => cmpV(b.version, a.version));
       cat.youtubeVersions = [vs.find(v => cmpV(v.version, LIVE.version) <= 0) || vs[vs.length - 1]];
     }
   };

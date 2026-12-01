@@ -58,6 +58,8 @@ jobs:
         run: |
           node tools/esm/xref.js --check
           node tools/esm/convert.js --check
+          node tools/esm/navstate.js
+          node tools/esm/waits.js
 
       - name: Regression checks
         working-directory: visual-editor

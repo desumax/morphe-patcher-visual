@@ -4,6 +4,7 @@ import "./stories/ryd.js"; // runs first: the files keep their old order (tools/
 import { INAPP, expose } from "./env.js";
 import { hook } from "./hooks.js";
 import { $, textSwap, rowTexts, swapRowTexts, paint } from "./dom.js";
+import { motion } from "./motion.js";
 import { P, I, esc, SECTIONS, GROUPS, grouped, groupOf, tabsOf, A, KIND_NAME, section, mode, PREF, selected, CAT,
   changedPrefs, state, setPref, setPrefs, ghosts, NEEDS, LS, store, defaults, changedOnly, stockOf, V, shown, parentsOk,
   classicParentsOk, title, design, cleanOf, shownTitle, stateWord, cleanBroken, NEG_WORD, OFF_CHOICE, toggleHTML,
@@ -1556,13 +1557,7 @@ function renderList() {
     if (live.length) parts.push(shareCards(live));
     if (rest.length) { if (ordered.length) parts.push(`<div class="sechead" data-h="more">More settings<span class="nolive">No live preview or animation</span></div>`); parts.push(shareCards(rest.map(withKids))); }
   } else {
-    const groups = {};
-    for (const k of m.misc) {
-      if (PARENT_OF[k]) continue;
-      const p = PREF[k];
-      const g = (p.screenTitle || "Unplaced") + (p.subScreenTitle ? " › " + p.subScreenTitle : "");
-      (groups[g] = groups[g] || []).push(k);
-    }
+    const groups = Object.groupBy(m.misc.filter(k => !PARENT_OF[k]), k => (PREF[k].screenTitle || "Unplaced") + (PREF[k].subScreenTitle ? " › " + PREF[k].subScreenTitle : ""));
     for (const g of Object.keys(groups).sort()) parts.push(`<div class="gtitle" data-h="${esc(g)}">${esc(g)} · <span class="gn">${groups[g].length}</span></div>`, shareCards(groups[g].map(withKids)));
   }
   const list = $("list");
@@ -2584,11 +2579,13 @@ function closeDialog() {
 function popFrom(el, src, open, done, spring = "--spring") {
   const r = !GLIDE_REDUCED.matches && el && el.isConnected && src && src.isConnected && src.getBoundingClientRect();
   if (!r || r.width < 4 || r.height < 4) { if (done) done(); return null; }
-  if (el._pop) el._pop.cancel();
-  el.style.transition = "none"; el.style.transformOrigin = "50% 50%"; // cardFrames scales about the middle
-  const [from, to] = cardFrames(el, r);
-  const a = el._pop = el.animate(open ? [{ ...from, opacity: 0 }, { offset: .25, opacity: 1 }, { ...to, opacity: 1 }] : [{ ...to, opacity: 1 }, { offset: .55, opacity: .85 }, { ...from, opacity: 0 }],
-    { duration: open ? DLG_OPEN_MS : DLG_CLOSE_MS, easing: open ? cssVar(spring) || cssVar("--spring") || "ease-out" : "cubic-bezier(.4, 0, .2, 1)" });
+  // one motion per popup (motion.js): a pop still running hands over where it is now, and the new one is
+  // measured once it has stopped
+  const a = el._pop = motion.play(el, "pop", () => {
+    el.style.transition = "none"; el.style.transformOrigin = "50% 50%"; // cardFrames scales about the middle
+    const [from, to] = cardFrames(el, r);
+    return open ? [{ ...from, opacity: 0 }, { offset: .25, opacity: 1 }, { ...to, opacity: 1 }] : [{ ...to, opacity: 1 }, { offset: .55, opacity: .85 }, { ...from, opacity: 0 }];
+  }, { duration: open ? DLG_OPEN_MS : DLG_CLOSE_MS, easing: open ? cssVar(spring) || cssVar("--spring") || "ease-out" : "cubic-bezier(.4, 0, .2, 1)" });
   const reset = () => { el._pop = null; el.style.transition = el.style.transformOrigin = ""; };
   a.onfinish = () => { if (el._pop !== a) return; reset(); if (done) done(); };
   a.oncancel = () => { if (el._pop === a) reset(); };

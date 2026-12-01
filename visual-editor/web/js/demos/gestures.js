@@ -3,6 +3,7 @@
 import "./engine.js"; // runs first: the files keep their old order (tools/esm/convert.js)
 import { expose } from "../env.js";
 import { $ } from "../dom.js";
+import { motion } from "../motion.js";
 import { I, esc, A, hintOk, hintFailed, selected, state, slid, ghosts, isHideKey, V, entryLabel,
   clock } from "../core.js";
 import { fading } from "../scenes/sections.js";
@@ -162,7 +163,7 @@ function swipeZones(ms = 900, labels = false) {
 const ZONE_FADE_MS = 600; // the same as .zones' opacity transition in preview.css
 // fades a zone layer out and takes it away once the fade is over; a plain timer, not the demo clock, so
 // a demo starting again never cancels the removal and leaves a half faded layer behind
-function zoneOut(z) { if (z._out) return; z._out = true; z.classList.add("out"); setTimeout(() => z.remove(), ZONE_FADE_MS + 50); }
+function zoneOut(z) { if (z._out) return; z._out = true; z.classList.add("out"); motion.transition(z, "opacity", ZONE_FADE_MS).then(() => z.remove()); } // gone once faded out (motion.js)
 // The zone preview's flash (Max, Nov 29 17:11: faster, and dimming, never fading out completely): the zones
 // stay on the player and brighten twice a loop, ZONE_PULSE ms each, dimming to .zones.dim between
 const ZONE_PULSE = 380;

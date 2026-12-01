@@ -11,9 +11,10 @@
  *
  * Any preference without an adapter falls back to its ordinary widget under "Misc".
  */
-import "./dom.js"; // runs first: the files keep their old order (tools/esm/convert.js)
+import "./motion.js"; // runs first: the files keep their old order (tools/esm/convert.js)
 import { expose } from "./env.js";
 import { hook } from "./hooks.js";
+import { lifetime } from "./motion.js";
 import { SCN } from "./stories/kit.js";
 import { inVersion, availOk, OFF_LIST } from "./stories/version.js";
 import { DEMOS } from "./demos/gestures.js";
@@ -185,7 +186,7 @@ const groupOf = id => GROUPS.find(g => g.tabs.some(([t]) => t === id)) || GROUPS
 // tabs follow Morphe's order unless they were rearranged (hold a tab, then drag it)
 let tabOrder = {};
 function setTabOrder(v) { return (tabOrder = v); } // set from another file
-const tabsOf = g => { const base = g.tabs.filter(([t]) => SECTIONS.some(s => s.id === t)), o = tabOrder[g.id]; if (!o) return base; const pos = id => { const i = o.indexOf(id); return i < 0 ? 1e3 + base.findIndex(([t]) => t === id) : i; }; return [...base].sort((a, b) => pos(a[0]) - pos(b[0])); };
+const tabsOf = g => { const base = g.tabs.filter(([t]) => SECTIONS.some(s => s.id === t)), o = tabOrder[g.id]; if (!o) return base; const pos = id => { const i = o.indexOf(id); return i < 0 ? 1e3 + base.findIndex(([t]) => t === id) : i; }; return base.toSorted((a, b) => pos(a[0]) - pos(b[0])); };
 
 // ------------------------------------------------------------------ adapters
 // Kinds mirror the proposed native adapters:
@@ -477,17 +478,19 @@ const pb = (k, icon, o = {}) => C(k, `<div class="pbtn ${o.bg ? "ctrlbg" : ""}" 
 // preview loops), "scenario" (an Off / On comparison's lifetime), "steps" (the steps of the
 // comparison's current pass), "tut" and "tutPage" (the tutorial). Starting or stopping a track
 // cancels everything still queued on it, and a callback from an older run can never fire, so one
-// animation can't leak into, or cancel, the next one.
+// animation can't leak into, or cancel, the next one. Each run of a track is a lifetime (motion.js):
+// clock.life(name) also holds the run's frames, listeners and motions, which end with it.
 const clock = (() => {
   const tracks = {};
-  const tr = name => tracks[name] || (tracks[name] = { run: 0, ids: new Set() });
+  const tr = name => tracks[name] || (tracks[name] = { run: 0, life: lifetime() });
   const api = {
-    stop(name) { const t = tr(name); t.run++; t.ids.forEach(id => { clearTimeout(id); clearInterval(id); }); t.ids.clear(); return t.run; },
+    stop(name) { const t = tr(name); t.run++; t.life.dispose(); t.life = lifetime(); return t.run; },
     start(name) { return api.stop(name); },
     run: name => tr(name).run,
     alive: (name, run) => tr(name).run === run,
-    after(name, ms, fn) { const t = tr(name), run = t.run; const id = setTimeout(() => { t.ids.delete(id); if (t.run === run) fn(); }, ms); t.ids.add(id); return id; },
-    every(name, ms, fn) { const t = tr(name), run = t.run; const id = setInterval(() => { if (t.run === run) fn(); }, ms); t.ids.add(id); return id; },
+    life: name => tr(name).life,
+    after: (name, ms, fn) => tr(name).life.timeout(fn, ms),
+    every: (name, ms, fn) => tr(name).life.interval(fn, ms),
   };
   return api;
 })();

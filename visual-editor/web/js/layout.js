@@ -192,7 +192,7 @@ function lensFilter(w, h, r, L) {
   defs.firstChild.insertAdjacentHTML("beforeend", `<filter id="${id}" x="0" y="0" width="${w}" height="${h}" filterUnits="userSpaceOnUse" primitiveUnits="userSpaceOnUse" color-interpolation-filters="sRGB">${body}</filter>`);
   lensMaps.set(key, id);
   if (lensMaps.size > LENS_KEEP) {
-    const worn = new Set([...lensOn].map(e => (/#(lens\d+)/.exec(e.style.backdropFilter || e.style.getPropertyValue("--lens7")) || [])[1]));
+    const worn = new Set(lensOn.values().map(e => (/#(lens\d+)/.exec(e.style.backdropFilter || e.style.getPropertyValue("--lens7")) || [])[1]));
     for (const [k, v] of lensMaps) { if (lensMaps.size <= LENS_KEEP) break; if (v === id || worn.has(v)) continue; lensMaps.delete(k); document.getElementById(v)?.remove(); }
   }
   return id;
@@ -337,7 +337,7 @@ function liquidSync(t, menuToo) {
   }
   const next = new Set(keep);
   want.forEach(([e, w, h, r, L, prop]) => { const v = `url(#${lensFilter(w, h, r, L)})`; if (prop) { if (e.style.getPropertyValue(prop) !== v) e.style.setProperty(prop, v); } else if (e.style.backdropFilter !== v) { e.style.backdropFilter = v; e.style.webkitBackdropFilter = v; } next.add(e); });
-  lensOn.forEach(e => { if (!next.has(e)) lensClear(e); }); lensOn = next;
+  lensOn.difference(next).forEach(e => lensClear(e)); lensOn = next;
 }
 function liquidSoon() { if (!lensRaf && theme === "glass") lensRaf = requestAnimationFrame(() => requestAnimationFrame(liquidSync)); }
 // what can change which glass is on screen asks for one sync on the next frames: choices and redraws in the

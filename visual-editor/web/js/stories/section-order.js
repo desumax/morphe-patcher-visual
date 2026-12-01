@@ -164,7 +164,9 @@ function playScenario(k, prevValue) {
   const round = (first) => {
     if (!first) draw();
     for (let r = 1; r < runs; r++) clock.after("scenario", (first ? SC_FADE : 0) + r * slot, draw);
-    canvas.querySelector(".prog").animate([{ transform: "scaleX(0)" }, { transform: "scaleX(1)" }], { duration: SC_TOTAL, delay: first ? SC_FADE : 0, fill: "forwards" });
+    // each round's line replaces the last one's (it ran on for a frame under the new one: tools/fuzz, Dec 1)
+    const pg = canvas.querySelector(".prog"); if (pg._round) pg._round.cancel();
+    pg._round = pg.animate([{ transform: "scaleX(0)" }, { transform: "scaleX(1)" }], { duration: SC_TOTAL, delay: first ? SC_FADE : 0, fill: "forwards" });
     clock.after("scenario", (first ? SC_FADE : 0) + SC_TOTAL, () => round(false));
   };
   const start = () => { draw(); round(true); };
