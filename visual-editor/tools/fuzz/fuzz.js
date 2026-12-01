@@ -252,7 +252,17 @@ async function runSeed(browser, base, seed, actions) {
   if (REPLAY) {
     const rec = JSON.parse(fs.readFileSync(REPLAY, "utf8")), times = Number(arg("times", 3));
     const want = (rec.fails[0] || {}).inv;
-    const fails = async acts => { let n = 0; for (let i = 0; i < times; i++) { const r = await runSeed(browser, base, rec.seed, acts); if (r.fails.some(x => !want || x.inv === want)) n++; } return n; };
+    const told = new Set();
+    const fails = async acts => {
+      let n = 0;
+      for (let i = 0; i < times; i++) {
+        const r = await runSeed(browser, base, rec.seed, acts), hit = r.fails.filter(x => !want || x.inv === want);
+        if (hit.length) n++;
+        // each failure's details once, so a replay says what failed, not only how often
+        for (const x of hit) { const line = `  ${x.inv}: ${x.detail || ""}`; if (!told.has(line)) { told.add(line); console.log(line); } }
+      }
+      return n;
+    };
     let acts = rec.actions.map(({ did, at, ...a }) => a);
     console.log(`replay seed ${rec.seed}: ${await fails(acts)}/${times} fail (${want || "any"})`);
     if (arg("shrink")) {

@@ -29,7 +29,7 @@ with their times go to `<out>/seed-N.json`.
 | `left-state` | the navigation is still in a motion's state (growing, a Back swipe...) 3 s after the last action (since phase 8) |
 
 The clock is the real one, so a replay can miss a failure that depends on timing alone: `--times` plays
-it several times, and `--shrink` drops actions while the same invariant still fails at least once.
+it several times, and `--shrink` drops actions while the same invariant still fails at least once. A replay prints each failure's details once (which element, which property, which motions).
 
 Every bug it finds gets a regression check in tools/regress (named after the bug, with "tools/fuzz" in
 its report line), which fails on the code before the fix.

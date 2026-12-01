@@ -32,7 +32,11 @@ function textSwap(el, was, ms = 240) {
     g.animate([{ opacity: 1, filter: "blur(0px)" }, { opacity: 0, filter: "blur(4px)" }], { duration: ms * .75, easing: "ease-in", fill: "forwards" })
       .onfinish = () => { g.remove(); if (el._tsGhost === g) el._tsGhost = null; };
   }
-  el.animate([{ opacity: 0, filter: "blur(4px)" }, { opacity: 1, filter: "blur(0px)" }], { duration: ms, easing: "ease-out" });
+  // a change during the last one's fade-in starts its own: the old fade-in goes (it was hidden under the new
+  // one, and ran on as a second motion of the same text, tools/fuzz)
+  if (el._tsA) el._tsA.cancel();
+  const a = el._tsA = el.animate([{ opacity: 0, filter: "blur(4px)" }, { opacity: 1, filter: "blur(0px)" }], { duration: ms, easing: "ease-out" });
+  a.onfinish = () => { if (el._tsA === a) el._tsA = null; };
 }
 // a card's description and value readout, by setting, to compare after a redraw of the same screen
 const rowTexts = list => new Map([...list.querySelectorAll(".row[data-row]")].map(r => [r.dataset.row, [r.querySelector(":scope > .txt > .sum")?.textContent, r.querySelector(".ctl .val")?.textContent]]));

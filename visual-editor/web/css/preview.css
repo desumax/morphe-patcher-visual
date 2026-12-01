@@ -43,7 +43,7 @@
 /* a ghost folding away (unghost: it narrows to nothing) fades with its dashed ring: the ring stayed at full
    strength and ended as a red line where the part had been (Max, Nov 24: Create new segment button to Use
    compact Skip button; every hidden part). A transition beats the !important opacity above. */
-.stage .c.ghost.leaving { opacity: 0 !important; outline-color: transparent !important; transition: opacity 260ms var(--ease), outline-color 120ms var(--ease) !important; }
+.stage .c.ghost.leaving { opacity: 0 !important; outline-color: transparent !important; transition: opacity 260ms var(--ease), outline-color 120ms var(--ease) !important; animation: none; }
 .stage .c.fit.ghost.leaving::before { outline-color: transparent; transition: outline-color 120ms var(--ease); }
 .c.ghost-out { opacity: 0 !important; transition: opacity 450ms var(--ease) !important; animation: none; }
 @keyframes ghostin { from { opacity: 0; } }

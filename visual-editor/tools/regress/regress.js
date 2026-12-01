@@ -3980,6 +3980,45 @@ const CHECKS = [
       await ctx.close();
     },
   },
+  {
+    name: "ghost-leaves-with-one-fade",
+    report: "Dec 1 (tools/fuzz, PC phase 7 check): a hidden part shown as a ghost for the selected row, and another row tapped right after: the ghost's fade-in kept running beside its fade-out, two motions of its opacity at once",
+    async run() {
+      const { p, ctx, errors } = await open();
+      await p.evaluate(() => setPicker(false)); await sleep(900);
+      const r = await p.evaluate(async () => {
+        const wait = ms => new Promise(r => setTimeout(r, ms));
+        const el = document.querySelector("#stage .c.off[data-k]"); if (!el) return null;
+        const k = el.dataset.k, op = a => { try { return a.effect.getKeyframes().some(f => "opacity" in f); } catch (e) { return false; } };
+        ghost(k); await wait(40);
+        const on = el.classList.contains("ghost");
+        unghost(k); await wait(20);
+        return { k, on, n: el.getAnimations().filter(a => a.playState === "running" && !(a instanceof CSSTransition) && op(a)).length };
+      });
+      ok(r, "setup: no hidden part on the first screen");
+      ok(r.on, `setup: ${r.k} did not become a ghost`);
+      ok(r.n <= 1, `${r.k}: ${r.n} motions of its opacity run at once while the ghost leaves`);
+      ok(!errors.length, `page errors: ${errors.join("; ")}`);
+      await ctx.close();
+    },
+  },
+  {
+    name: "text-swap-runs-once-at-a-time",
+    report: "Dec 1 (tools/fuzz, PC phase 7 check): the section label changed twice in quick succession (a group opened, Back, another card): its first fade-in ran on under the second, two motions of the same text at once",
+    async run() {
+      const { p, ctx, errors } = await open();
+      const n = await p.evaluate(async () => {
+        const wait = ms => new Promise(r => setTimeout(r, ms));
+        const el = $("secLabel"), was = el.textContent;
+        el.textContent = was + " A"; textSwap(el, was); await wait(60);
+        el.textContent = was + " B"; textSwap(el, was + " A"); await wait(16);
+        return el.getAnimations().filter(a => a.playState === "running").length;
+      });
+      ok(n <= 1, `the section label runs ${n} fade-ins at once`);
+      ok(!errors.length, `page errors: ${errors.join("; ")}`);
+      await ctx.close();
+    },
+  },
 ];
 
 (async () => {
