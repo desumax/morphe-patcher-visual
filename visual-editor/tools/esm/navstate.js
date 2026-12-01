@@ -10,7 +10,7 @@
 const fs = require("fs"), path = require("path"), vm = require("vm");
 const VE = path.join(__dirname, "..", "..");
 const NAV = path.join(VE, "app", "nav.js");
-const src = fs.readFileSync(NAV, "utf8");
+const src = fs.readFileSync(NAV, "utf8").replace(/\r\n/g, "\n"); // (a Windows checkout has CRLF line ends)
 const bad = [];
 
 // the table, the states and their classes, read from nav.js itself
@@ -41,7 +41,7 @@ walk(path.join(VE, "web", "js"));
 for (const f of fs.readdirSync(path.join(VE, "app"))) if (f.endsWith(".js")) files.push(path.join(VE, "app", f));
 for (const f of files) {
   if (f === NAV) continue;
-  const lines = fs.readFileSync(f, "utf8").split("\n");
+  const lines = fs.readFileSync(f, "utf8").split(/\r?\n/);
   lines.forEach((l, i) => {
     for (const m of l.matchAll(/classList\.(?:add|remove|toggle)\(([^)]*)\)/g)) {
       const hit = [...m[1].matchAll(/["'`]([\w-]+)["'`]/g)].map(x => x[1]).filter(c => OWNED.has(c));

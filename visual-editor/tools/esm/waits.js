@@ -97,7 +97,7 @@ const bad = [], used = new Set(), kinds = {};
 for (const p of files) {
   const f = path.relative(VE, p).split(path.sep).join("/");
   if (f === "web/js/motion.js") continue; // the lifetimes and the nets themselves
-  fs.readFileSync(p, "utf8").split("\n").forEach((l, i) => {
+  fs.readFileSync(p, "utf8").split(/\r?\n/).forEach((l, i) => {
     const n = (l.match(/\bset(?:Timeout|Interval)\(/g) || []).length;
     if (!n) return;
     const hits = LISTED.filter(([lf, piece]) => lf === f && l.includes(piece));

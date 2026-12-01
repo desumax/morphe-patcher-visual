@@ -30,7 +30,7 @@ function classic(code) {
 function analyze(files = FILES) {
   const decl = {}, uses = {}, refs = [], parsed = [];
   for (const f of files) {
-    const code = classic(fs.readFileSync(path.join(VE, f), "utf8"));
+    const code = classic(fs.readFileSync(path.join(VE, f), "utf8").replace(/\r\n/g, "\n")); // (CRLF on a Windows checkout)
     const ast = espree.parse(code, { ecmaVersion: "latest", sourceType: "script", loc: true, range: true });
     const sm = eslintScope.analyze(ast, { ecmaVersion: 2025, sourceType: "script" });
     for (const v of sm.globalScope.variables) if (v.defs.length) { if (decl[v.name] && decl[v.name] !== f) console.error(`note: ${v.name} declared in ${decl[v.name]} and ${f}`); decl[v.name] = decl[v.name] || f; }

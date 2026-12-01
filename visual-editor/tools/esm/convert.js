@@ -117,11 +117,12 @@ const out = generate();
 const check = process.argv.includes("--check");
 let stale = 0;
 for (const [f, text] of Object.entries(out)) {
-  const p = path.join(VE, f), now = fs.readFileSync(p, "utf8");
+  // a Windows checkout has CRLF line ends: compared without them, and written back with them
+  const p = path.join(VE, f), raw = fs.readFileSync(p, "utf8"), crlf = raw.includes("\r\n"), now = raw.replace(/\r\n/g, "\n");
   if (now === text) continue;
   stale++;
   if (check) console.log(`${f}: generated imports or exports are out of date`);
-  else fs.writeFileSync(p, text);
+  else fs.writeFileSync(p, crlf ? text.replace(/\n/g, "\r\n") : text);
 }
 if (check) {
   if (stale) { console.log("run: node tools/esm/convert.js"); process.exit(1); }
