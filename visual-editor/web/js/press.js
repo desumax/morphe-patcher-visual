@@ -1,5 +1,29 @@
 "use strict";
 // Pointer handling (tap, hold, drag), list controls, tabs and the menus.
+import "./select.js"; // runs first: the files keep their old order (tools/esm/convert.js)
+import { expose } from "./env.js";
+import { $, textSwap } from "./dom.js";
+import { I, esc, GROUPS, grouped, setGrouped, lastTab, groupOf, tabOrder, tabsOf, A, mode, selected, section, PREF,
+  setSelected, setModeValue, state, setPref, store, defaults, shown, design, setDesign, shownTitle, entryLabel,
+  tapFeel } from "./core.js";
+import { trayOpen, returnTo, pickerOpen, setReturnTo, setTrayOpen } from "./scenes/sections.js";
+import { SCN } from "./stories/kit.js";
+import { inVersion } from "./stories/version.js";
+import { liveScenario, playScenario, stopScenario } from "./stories/section-order.js";
+import { stopDemo } from "./demos/engine.js";
+import { DEMOS, LIVE_HUD, startDemo } from "./demos/gestures.js";
+import { sectionOf } from "./stories/members.js";
+import { renderBar, chooseCard, groupTogglePut, markTab, setCustomOrder, applyOrder, pickSuppress, setPicker,
+  setStageStale, renderStage, sameVal, listNumeric, listJSON, listItems, setLchPeek, inlineSwOf, listChoose, listAdd,
+  listRemove, listSet, blockerOf, availKeys, choiceDialog, colCss, colorPop, runActionRow, FILE_PICK, slideLine,
+  pickedFiles, peekPar, lastOpen, setPeekPar, collapsed, renderList, toggleGlide, modeButtons, optSnap, optGlide,
+  searching, setQuery, setSearch, openResult, commit, setCardTap, openDialog, closeDialog, popFrom, designPopup,
+  seg3Snap, borrowPopup } from "./list.js";
+import { snack, touchSel, highlight, flashRow, scrollRowIntoView } from "./interactions.js";
+import { openFor, selectQuiet, select, ghostTimers, ghost, canToggle, toggle, afterChange, fromColor, ensureMod, coerce,
+  quickSection, menuCovers, switchSection, goToSetting } from "./select.js";
+import { theme, uiNo, uiPick, lensMap, lensInstance, LENS_WHEEL, motionLensOK } from "./layout.js";
+import { tutOnce } from "./tutorial.js";
 
 // press handling (tap vs hold), shared by stage and list
 let press = null;
@@ -98,7 +122,7 @@ $("list").addEventListener("change", e => {
 // the stage is redrawn without it, so a copy of it shrinks over the new drawing and goes.
 function setTray(open) {
   const old = !open && $("stage").querySelector(".tray"), ghost = old && old.cloneNode(true);
-  trayOpen = open; renderStage(); if (selected) highlight(selected);
+  setTrayOpen(open); renderStage(); if (selected) highlight(selected);
   const pill = $("stage").querySelector("[data-tray]");
   if (open) { const t = $("stage").querySelector(".tray"); if (t) { t.style.animation = "none"; popFrom(t, pill, true); } }
   else if (ghost) {
@@ -143,7 +167,7 @@ $("list").addEventListener("click", e => {
   const x = e.target.closest(".lx"); if (x) { listRemove(x.closest("[data-lst]").dataset.lst, Number(x.dataset.lx)); return; }
   const ch = e.target.closest("[data-lch]"); if (ch) { tapFeel("tick"); listChoose(ch.closest("[data-lst]").dataset.lst, ch.dataset.lch); return; }
   // a tap on a list name (not its toggle) shows where that item sits in the picture, without changing it
-  const nm = e.target.closest(".lchc"); if (nm) { const k = nm.closest("[data-lst]").dataset.lst, name = nm.querySelector("[data-lch]")?.dataset.lch; if (name && SCN[k]) { lchPeek = { k, name, t: performance.now() }; if (selected !== k) select(k, "list"); else playScenario(k); } return; }
+  const nm = e.target.closest(".lchc"); if (nm) { const k = nm.closest("[data-lst]").dataset.lst, name = nm.querySelector("[data-lch]")?.dataset.lch; if (name && SCN[k]) { setLchPeek({ k, name, t: performance.now() }); if (selected !== k) select(k, "list"); else playScenario(k); } return; }
   // restoring the default list asks first, so a stray tap can't wipe a list someone built up
   const rs = e.target.closest("[data-lreset]"); if (rs) {
     const k = rs.dataset.lreset, def = listItems(k, defaults[k]), num = listNumeric(k);
@@ -160,7 +184,7 @@ $("list").addEventListener("click", e => {
   const res = e.target.closest("[data-res]");
   if (res) { openResult(res.dataset.res); return; }
   const kp = e.target.closest("[data-kidpeek]");
-  if (kp) { const k = kp.dataset.kidpeek; peekPar = peekPar === k ? null : k; collapsed.delete(k); renderList(); if (peekPar) select(k); return; }
+  if (kp) { const k = kp.dataset.kidpeek; setPeekPar(peekPar === k ? null : k); collapsed.delete(k); renderList(); if (peekPar) select(k); return; }
   const kb = e.target.closest("[data-kidtoggle]");
   if (kb) {
     const k = kb.dataset.kidtoggle, open = collapsed.has(k);
@@ -176,7 +200,7 @@ $("list").addEventListener("click", e => {
   if (go) {
     const k = go.dataset.goto; const target = blockerOf(k); if (!target) return;
     if (sectionOf(target) !== section) { borrowPopup(k, target); return; }
-    returnTo = { key: k };
+    setReturnTo({ key: k });
     // "any of these" (brightness colour needs the left, right or top swipe on Brightness): every one
     // of them on this screen flashes and the note names them all, not just the first
     const av = String(PREF[k].availability || ""), any = av.includes("||") ? availKeys(k).filter(x => PREF[x] && inVersion(x) && sectionOf(x) === section) : [];
@@ -216,8 +240,8 @@ $("list").addEventListener("input", e => {
     // (the preview under a comparison that follows the slider is covered by it, so it catches up when the
     // comparison closes, as for a selection (select.js): redrawing it at every value made the wheel lag,
     // Quick actions top margin, Max, Nov 25)
-    else if (SCN[k] && t.type === "range" && selected === k && $("canvas").classList.contains("show")) stageStale = true;
-    else { if (selected !== k) stopScenario(); selected = k; renderStage(); highlight(k, false); if (LIVE_HUD[k]) LIVE_HUD[k](); }
+    else if (SCN[k] && t.type === "range" && selected === k && $("canvas").classList.contains("show")) setStageStale(true);
+    else { if (selected !== k) stopScenario(); setSelected(k); renderStage(); highlight(k, false); if (LIVE_HUD[k]) LIVE_HUD[k](); }
     if (SCN[k] && t.type === "range") liveScenario(k, JSON.parse(t.dataset.before)); // its comparison follows the slider
   }
 });
@@ -233,8 +257,8 @@ function colorLive(k, v, before, done) {
     colRaf = 0; const [kk, b] = colNext; colNext = null;
     // the setting's looping demo waits while the colour is picked, so the colour stays in view (it resumes on close)
     if (LIVE_HUD[kk] && selected === kk) { if (DEMOS[kk]) stopDemo(); LIVE_HUD[kk](); }
-    else if (SCN[kk]) { selected = kk; liveScenario(kk, b); }
-    else { if (selected !== kk) stopScenario(); selected = kk; renderStage(); highlight(kk, false); if (LIVE_HUD[kk]) LIVE_HUD[kk](); }
+    else if (SCN[kk]) { setSelected(kk); liveScenario(kk, b); }
+    else { if (selected !== kk) stopScenario(); setSelected(kk); renderStage(); highlight(kk, false); if (LIVE_HUD[kk]) LIVE_HUD[kk](); }
   };
   colNext = [k, before];
   if (done) { cancelAnimationFrame(colRaf); colRaf = 0; run(); commit(); if (selected === k && DEMOS[k]) startDemo(k); if (returnTo && !sameVal(before, v)) afterChange(k, before); return; }
@@ -250,7 +274,7 @@ $("list").addEventListener("change", e => {
 });
 
 $("secPill").onclick = () => setPicker(!pickerOpen);
-$("tabs").addEventListener("click", e => { if (tabDrag.justDragged) { tabDrag.justDragged = false; return; } const t = e.target.closest("[data-tab]"); if (!t || t.dataset.tab === ($("tabs").dataset.sel || section)) return; /* (the tab already marked: a switch to it may still be on its way) */ returnTo = null; markTab(t.dataset.tab); switchSection(t.dataset.tab); });
+$("tabs").addEventListener("click", e => { if (tabDrag.justDragged) { tabDrag.justDragged = false; return; } const t = e.target.closest("[data-tab]"); if (!t || t.dataset.tab === ($("tabs").dataset.sel || section)) return; /* (the tab already marked: a switch to it may still be on its way) */ setReturnTo(null); markTab(t.dataset.tab); switchSection(t.dataset.tab); });
 // Tabs scroll sideways (touch, mouse wheel, mouse drag). Holding a tab lifts it; drag it to reorder.
 const tabDrag = { justDragged: false };
 (() => {
@@ -293,20 +317,20 @@ $("pickGrid").addEventListener("click", e => {
   if (pickSuppress) return;
   const dz = e.target.closest("[data-design]");
   // the sample opens with the change, growing out of the picked option (Max, Nov 30: it came 420 ms later)
-  if (dz) { if (dz.dataset.design === design) return; seg3Snap(); design = dz.dataset.design; renderBar(); renderList(); store.save();
-    const nb = document.querySelector(`#pickGrid [data-design="${design}"]`); if (nb) cardTap = { el: nb, t: performance.now() }; designPopup(); return; }
+  if (dz) { if (dz.dataset.design === design) return; seg3Snap(); setDesign(dz.dataset.design); renderBar(); renderList(); store.save();
+    const nb = document.querySelector(`#pickGrid [data-design="${design}"]`); if (nb) setCardTap({ el: nb, t: performance.now() }); designPopup(); return; }
   const ui = e.target.closest("[data-ui]");
   if (ui) { if (ui.dataset.ui === theme || uiNo(ui.dataset.ui)) return; seg3Snap(); uiPick(ui.dataset.ui); return; }
   if (e.target.closest("[data-group-toggle]")) {
     const y0 = e.target.closest("[data-group-toggle]").getBoundingClientRect().top;
-    const was = grouped; grouped = !grouped; renderBar();
+    const was = grouped; setGrouped(!grouped); renderBar();
     const tog = document.querySelector("#pickGrid [data-group-toggle]"), sw = tog && tog.querySelector(".lt7"); // drawn again: it glides from the old state
     if (tog) $("picker").scrollTop += tog.getBoundingClientRect().top - y0; // the list of screens above changed length: the toggle stays under the finger
     if (sw) toggleGlide(sw, String(was), String(grouped), v => groupTogglePut(sw, v));
     renderStage(); store.save(); if (grouped) tutOnce("groups"); return;
   }
   const gb = e.target.closest("[data-group]");
-  if (gb) { const g = GROUPS.find(x => x.id === gb.dataset.group), tabs = tabsOf(g), id = lastTab[g.id] && tabs.some(([t]) => t === lastTab[g.id]) ? lastTab[g.id] : tabs[0][0]; returnTo = null; chooseCard();
+  if (gb) { const g = GROUPS.find(x => x.id === gb.dataset.group), tabs = tabsOf(g), id = lastTab[g.id] && tabs.some(([t]) => t === lastTab[g.id]) ? lastTab[g.id] : tabs[0][0]; setReturnTo(null); chooseCard();
     if (menuCovers()) { quickSection(id); setPicker(false); } else { setPicker(false); switchSection(id); } return; }
   // leaves the new design for Morphe's own settings screen; in the app the patch's switch at the top
   // of Morphe's settings turns it back on
@@ -321,17 +345,17 @@ $("pickGrid").addEventListener("click", e => {
     return;
   }
   if (e.target.closest("[data-order-reset]")) { askOrderReset(); return; }
-  const b = e.target.closest("[data-sec]"); if (!b) return; returnTo = null; chooseCard();
+  const b = e.target.closest("[data-sec]"); if (!b) return; setReturnTo(null); chooseCard();
   if (menuCovers()) { quickSection(b.dataset.sec); setPicker(false); } else { setPicker(false); switchSection(b.dataset.sec); } });
 // Reset order: from the menu's own row (web) or the top bar beside the menu's title (app)
 function askOrderReset() {
     openDialog(`<div class="di">${I("reset")}</div><h2 id="dlgTitle">Reset screen order?</h2><p>The screens go back to Morphe's own order. Your settings are not changed.</p><div class="acts"><button class="dbtn primary" data-dlg-ok>Reset</button><button class="dbtn tonal" data-dlg-cancel>Cancel</button></div>`);
     $("dlgBox").querySelector("[data-dlg-cancel]").onclick = closeDialog;
-    $("dlgBox").querySelector("[data-dlg-ok]").onclick = () => { customOrder = null; applyOrder(); renderBar(); store.save(); closeDialog(); snack("Screens are back in Morphe's order"); };
+    $("dlgBox").querySelector("[data-dlg-ok]").onclick = () => { setCustomOrder(null); applyOrder(); renderBar(); store.save(); closeDialog(); snack("Screens are back in Morphe's order"); };
 }
-document.addEventListener("keydown", e => { if (e.key === "Escape") { setPicker(false); closeDialog(); if (searching) { query = ""; setSearch(false); } } });
+document.addEventListener("keydown", e => { if (e.key === "Escape") { setPicker(false); closeDialog(); if (searching) { setQuery(""); setSearch(false); } } });
 function setMode(m) {
-  const was = mode; mode = m;
+  const was = mode; setModeValue(m);
   modeButtons(was, m); // glides like every other toggle
   commit(); if (selected) select(selected);
 }
@@ -544,3 +568,23 @@ function vEditClose(keep) {
   const back = v.el.isConnected ? v.el : document.querySelector(`#list .wheel[data-wheel="${CSS.escape(v.k)}"]`);
   if (!popFrom(v.pill, back, false, () => v.pill.remove())) v.pill.remove();
 }
+// Exports, and window access to this file's names as when it was a classic script (the checks and the
+// console use them, web/js/env.js). Generated by tools/esm/convert.js.
+export { press, LONG, cancelPress, colorLive, askOrderReset, setMode, wheelHTML };
+expose({ press: () => press, LONG: () => LONG, PRESS_LEAD: () => PRESS_LEAD, drag: () => drag,
+  scrollTargets: () => scrollTargets, down: () => down, cancelPress: () => cancelPress, move: () => move, up: () => up,
+  setTray: () => setTray, listMsg: () => listMsg, colRaf: () => colRaf, colNext: () => colNext,
+  colorLive: () => colorLive, tabDrag: () => tabDrag, askOrderReset: () => askOrderReset, setMode: () => setMode,
+  WHEEL_H: () => WHEEL_H, WHEEL_DEG: () => WHEEL_DEG, WHEEL_SIDE: () => WHEEL_SIDE, WHEEL_R: () => WHEEL_R,
+  wheelFmt: () => wheelFmt, wheelPx: () => wheelPx, wheelHTML: () => wheelHTML, wheelItem: () => wheelItem,
+  wheelItems: () => wheelItems, wheelOf: () => wheelOf, wheelLens: () => wheelLens, wheelPaint: () => wheelPaint,
+  wheelSet: () => wheelSet, wheelClamp: () => wheelClamp, backPeak: () => backPeak, backFor: () => backFor,
+  wheelGlide: () => wheelGlide, vEdit: () => vEdit, valueEdit: () => valueEdit, vEditClose: () => vEditClose },
+  { press: v => (press = v), drag: v => (drag = v), scrollTargets: v => (scrollTargets = v), down: v => (down = v),
+  cancelPress: v => (cancelPress = v), move: v => (move = v), up: v => (up = v), setTray: v => (setTray = v),
+  colRaf: v => (colRaf = v), colNext: v => (colNext = v), colorLive: v => (colorLive = v),
+  askOrderReset: v => (askOrderReset = v), setMode: v => (setMode = v), wheelHTML: v => (wheelHTML = v),
+  wheelItem: v => (wheelItem = v), wheelItems: v => (wheelItems = v), wheelLens: v => (wheelLens = v),
+  wheelPaint: v => (wheelPaint = v), wheelSet: v => (wheelSet = v), backFor: v => (backFor = v),
+  wheelGlide: v => (wheelGlide = v), vEdit: v => (vEdit = v), valueEdit: v => (valueEdit = v),
+  vEditClose: v => (vEditClose = v) });

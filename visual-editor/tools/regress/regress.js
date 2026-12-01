@@ -16,6 +16,9 @@ const http = require("http"), fs = require("fs"), path = require("path"), os = r
 
 const VE = path.resolve(__dirname, "..", "..");
 const ONLY = (() => { const i = process.argv.indexOf("--only"); return i > 0 ? process.argv[i + 1] : ""; })();
+// --shard i/n: this process runs every n-th check from the i-th (1-based), so tools/run-parallel.js can
+// spread the checks over several processes
+const [SHARD, SHARDS] = (() => { const i = process.argv.indexOf("--shard"); return (i > 0 ? process.argv[i + 1] : "1/1").split("/").map(Number); })();
 
 // ---- the site: web/ plus the App view build, as the preview is published --------------------------
 function buildSite() {
@@ -3499,7 +3502,7 @@ const CHECKS = [
     report: "Nov 29 (17:11): Double-tap chapter skip's taps were written after a // comment on the same line and never ran",
     async run() {
       const fs = require("fs"), path = require("path"), dir = path.join(__dirname, "../../web/js"), bad = [];
-      for (const f of fs.readdirSync(dir).filter(f => f.endsWith(".js"))) fs.readFileSync(path.join(dir, f), "utf8").split("\n").forEach((l, i) => {
+      for (const f of fs.readdirSync(dir, { recursive: true }).filter(f => f.endsWith(".js"))) fs.readFileSync(path.join(dir, f), "utf8").split("\n").forEach((l, i) => {
         const c = l.search(/(^|[\s;)}])\/\/ /); if (c < 0) return; const tail = l.slice(c);
         // a step or call written after the comment: "at(350, () => {", "fingerTo(f, ...);"
         if (/\b(at|later|dT|setTimeout|fingerTo|tapF)\(\d*[^)]*\)\s*=>|\);\s*(at|later|dT|fingerTo|tapF)\(/.test(tail) && /=> \{[^}]*\}\);/.test(tail)) bad.push(`${f}:${i + 1}`);
@@ -3805,7 +3808,7 @@ const CHECKS = [
   BASE = `http://localhost:${srv.address().port}/`;
   browser = await chromium.launch();
   let fails = 0;
-  for (const c of CHECKS.filter(c => !ONLY || c.name.includes(ONLY))) {
+  for (const c of CHECKS.filter((c, i) => (!ONLY || c.name.includes(ONLY)) && i % SHARDS === SHARD - 1)) {
     const t0 = Date.now();
     try { await c.run(); console.log(`ok   ${c.name} (${Date.now() - t0} ms)`); }
     catch (e) { fails++; console.log(`FAIL ${c.name}: ${e.message}\n     guards: ${c.report}`); }

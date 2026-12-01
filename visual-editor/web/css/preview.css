@@ -111,7 +111,7 @@
 /* finger: a hand whose fingertip sits on the touch point, plus a ripple */
 .finger { position: absolute; width: 0; height: 0; opacity: 0; pointer-events: none; z-index: 30; transition: opacity 120ms; }
 /* one size for every hand: --fz, 40px on the live preview; a story phone sets it from its own size
-   (FINGER_K in scenarios.js), so a hand is never too big for a small phone (Max, Nov 25) */
+   (FINGER_K in stories/kit.js), so a hand is never too big for a small phone (Max, Nov 25) */
 .finger { --fz: 40px; }
 .finger::before { content: ""; box-sizing: border-box; position: absolute; left: calc(var(--fz) * -.375); top: calc(var(--fz) * -.375); width: calc(var(--fz) * .75); height: calc(var(--fz) * .75); border-radius: 50%; background: rgba(255,255,255,.35); border: 2px solid rgba(255,255,255,.85); transform: scale(.5); opacity: 0; }
 .finger svg { position: absolute; left: calc(var(--fz) * -.475); top: calc(var(--fz) * -.3125); width: var(--fz); height: var(--fz); fill: #fff; filter: drop-shadow(0 2px 3px rgba(0,0,0,.7)); }
@@ -158,10 +158,10 @@
 .dev .dv-below i { display: block; height: 8px; border-radius: 3px; background: #2a2a2a; }
 .dev .dv-below i:nth-child(2) { width: 70%; }
 .dev.land .dv-below { opacity: 0; }
-/* The faded half phone (device() with a crop, CROP7 in scenarios.js): the phone keeps its whole drawing,
+/* The faded half phone (device() with a crop, CROP7 in stories/kit.js): the phone keeps its whole drawing,
    and --cut7 of it at one end takes no room (a negative margin) and is faded out (a mask, which covers the
    frame too). Turned on its side the phone is whole again: the cut slides to 0 with the turn.
-   --cut7 and --fade7 match CROP_CUT and CROP_FADE in scenarios.js. */
+   --cut7 and --fade7 match CROP_CUT and CROP_FADE in stories/kit.js. */
 @property --cut7 { syntax: "<length>"; inherits: false; initial-value: 0px; }
 @property --fade7 { syntax: "<length>"; inherits: false; initial-value: 0px; }
 .dev.crop7 { transition: width .5s var(--ease), height .5s var(--ease), transform .5s var(--ease), scale .5s var(--ease), --cut7 .5s var(--ease), --fade7 .5s var(--ease); }
@@ -275,7 +275,7 @@
 @keyframes waves { 0% { opacity: 0; } 30% { opacity: 1; } 100% { opacity: 0; transform: translateY(-50%) scale(1.4); } }
 
 
-/* Shorts demos (demos.js): the pause sign of a paused Short, the gesture hint's nudging arrow */
+/* Shorts demos (demos/): the pause sign of a paused Short, the gesture hint's nudging arrow */
 .psign7 { position: absolute; left: 50%; top: 29%; width: 64px; height: 64px; margin: -32px 0 0 -32px; border-radius: 50%; background: rgba(0,0,0,.45); display: grid; place-items: center; opacity: 0; scale: .8; transition: opacity .18s var(--ease), scale .18s var(--ease); pointer-events: none; z-index: 2; }
 .psign7.on { opacity: 1; scale: 1; }
 .psign7 svg { width: 36px; height: 36px; fill: #fff; }

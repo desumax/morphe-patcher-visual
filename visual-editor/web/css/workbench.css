@@ -241,8 +241,8 @@ html:not(.touchwait) .lt7[data-at="r"]:active > i { transform: translateX(calc(1
 .navbar .ntab { flex: 1 1 0; min-width: 0; transition: flex .5s var(--ease), opacity var(--dur) var(--ease); }
 .navbar.narrow .ntab { flex: 0 0 52px; }
 .navbar .ntab.sizing { flex: 0 0 auto !important; }
-/* the glass navigation bar (scenarios.js): a floating capsule, buttons sized by Maximum width and Button spacing */
-/* the glass navigation bar (scenarios.js, after YouTubeGlassNavigationBar): a capsule as wide as its buttons,
+/* the glass navigation bar (stories/nav.js): a floating capsule, buttons sized by Maximum width and Button spacing */
+/* the glass navigation bar (stories/nav.js, after YouTubeGlassNavigationBar): a capsule as wide as its buttons,
    10 dp above the bottom; buttons that don't fit are left out; the selected one has a rounded indicator */
 .navbar.glassnav { display: flex; align-items: center; margin: 0 auto 10px; padding: 0; justify-content: center; box-sizing: border-box; border-top-width: 1.5px; }
 .navbar.glassnav .ntab { flex: 0 0 var(--gbw, 72px); min-width: 0; position: relative; align-self: stretch; display: grid; align-content: center; }
